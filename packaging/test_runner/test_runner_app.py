@@ -153,24 +153,24 @@ class TestRunnerThread(QThread):
                 sys.stderr = io.StringIO()
             if sys.stdout is None:
                 sys.stdout = io.StringIO()
-    
+
         resultados_acumulados = []
-    
+
         def on_result(r):
             resultados_acumulados.append(r)
             self.resultado_signal.emit(r)
-    
+
         def on_log(msg):
             self.log_signal.emit(msg)
-    
+
         plugin = QtTestPlugin(on_result, on_log)
-    
+
         # ── 2. Diagnóstico previo ─────────────────────────────────────
         test_files = list(self.tests_dir.glob("test_*.py"))
         self.log_signal.emit(f"Tests encontrados: {len(test_files)}")
         for f in test_files:
             self.log_signal.emit(f"  → {f.name}")
-    
+
         if not test_files:
             self.log_signal.emit("⚠️  No se encontraron archivos de test")
             self.finalizado_signal.emit({
@@ -178,7 +178,7 @@ class TestRunnerThread(QThread):
                 "fallidos": 0, "saltados": 0, "exit_code": -1,
             })
             return
-    
+
         # ── 3. Construir args base ────────────────────────────────────
         args_base = [
             str(self.tests_dir),
@@ -187,37 +187,45 @@ class TestRunnerThread(QThread):
             "--no-header",
             "-p", "no:warnings",
         ]
-    
+        
         if FROZEN:
             args_base += [
-                "-p", "no:assertrewrite",   # reescritura de asserts no funciona en bundle
-                "-p", "no:faulthandler",    # necesita sys.stderr.fileno(), no disponible
-                "--assert=plain",
-                "--override-ini=addopts=",
-                f"--rootdir={self.tests_dir}",
+                # assertrewrite: reescribe el AST de los .py para mejores mensajes
+                # de error en assert. Requiere acceso al código fuente (.py),
+                # que no está disponible en el bundle PyInstaller (solo .pyc).
+                "-p", "no:assertrewrite",
+        
+                # faulthandler: captura crashes de bajo nivel y los escribe en
+                # sys.stderr. Llama a sys.stderr.fileno() que falla porque
+                # console=False pone sys.stderr=None o StringIO (sin fileno real).
+                "-p", "no:faulthandler",
+        
+                "--assert=plain",           # asserts nativos de Python, sin reescritura
+                "--override-ini=addopts=",  # ignorar pytest.ini si existiera cerca del .exe
+                f"--rootdir={self.tests_dir}",  # anclar rootdir al bundle, no buscar hacia arriba
             ]
-    
+
         self.log_signal.emit(f"Args pytest: {args_base}")
-    
+
         # ── 4. Ejecutar pytest dentro del directorio temporal ─────────
         with tempfile.TemporaryDirectory(prefix="sgregalos_test_") as tmpdir:
             args = args_base + ["--basetemp", tmpdir]
-    
+
             self.log_signal.emit(f"Directorio temporal: {tmpdir}")
             self.log_signal.emit(f"Ejecutando tests desde: {self.tests_dir}")
-    
+
             try:
                 exit_code = pytest.main(args, plugins=[plugin])
             except Exception as e:
                 self.log_signal.emit(f"ERROR al ejecutar pytest: {e}")
                 self.log_signal.emit(traceback.format_exc())
                 exit_code = -1
-    
+
         total    = len(resultados_acumulados)
         pasados  = sum(1 for r in resultados_acumulados if r["estado"] == "PASS")
         fallidos = sum(1 for r in resultados_acumulados if r["estado"] == "FAIL")
         saltados = sum(1 for r in resultados_acumulados if r["estado"] == "SKIP")
-    
+
         self.finalizado_signal.emit({
             "resultados": resultados_acumulados,
             "total":      total,

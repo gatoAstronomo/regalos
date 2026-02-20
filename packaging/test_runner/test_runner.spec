@@ -102,6 +102,7 @@ a = Analysis(
         # "tty",
 
         # Excluir módulos pesados no necesarios
+        "PyQt5",
         "matplotlib",
         "scipy",
         "PIL",

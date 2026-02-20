@@ -2,3 +2,5 @@ tests/compatibility/__pycache__
 .pytest_cache/
 .vscode/
 docs/
+build/
+dist/

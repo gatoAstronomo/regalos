@@ -14,6 +14,8 @@
 #   SistemaRegalos_TestRunner.exe   ← doble clic
 # =============================================================================
 
+import io
+import io
 import sys
 import os
 import platform
@@ -143,7 +145,41 @@ class TestRunnerThread(QThread):
         self.tests_dir = tests_dir
 
     def run(self):
-        # Flags base — siempre aplican
+        # ── 1. Restaurar streams si estamos en modo frozen ────────────
+        # console=False en PyInstaller pone sys.stderr/stdout en None.
+        # Pytest (y otras librerías) asumen que siempre existen.
+        if FROZEN:
+            if sys.stderr is None:
+                sys.stderr = io.StringIO()
+            if sys.stdout is None:
+                sys.stdout = io.StringIO()
+    
+        resultados_acumulados = []
+    
+        def on_result(r):
+            resultados_acumulados.append(r)
+            self.resultado_signal.emit(r)
+    
+        def on_log(msg):
+            self.log_signal.emit(msg)
+    
+        plugin = QtTestPlugin(on_result, on_log)
+    
+        # ── 2. Diagnóstico previo ─────────────────────────────────────
+        test_files = list(self.tests_dir.glob("test_*.py"))
+        self.log_signal.emit(f"Tests encontrados: {len(test_files)}")
+        for f in test_files:
+            self.log_signal.emit(f"  → {f.name}")
+    
+        if not test_files:
+            self.log_signal.emit("⚠️  No se encontraron archivos de test")
+            self.finalizado_signal.emit({
+                "resultados": [], "total": 0, "pasados": 0,
+                "fallidos": 0, "saltados": 0, "exit_code": -1,
+            })
+            return
+    
+        # ── 3. Construir args base ────────────────────────────────────
         args_base = [
             str(self.tests_dir),
             "-v",
@@ -151,54 +187,45 @@ class TestRunnerThread(QThread):
             "--no-header",
             "-p", "no:warnings",
         ]
-
-        # Flags específicos para modo frozen (el .exe en producción)
+    
         if FROZEN:
             args_base += [
-                "-p", "no:assertrewrite",   # nombre correcto del plugin
-                "--assert=plain",           # asserts nativos sin reescritura
-                "--override-ini=addopts=",  # limpiar addopts del ini si existiera
-                f"--rootdir={self.tests_dir}",  # no buscar pytest.ini fuera del bundle
+                "-p", "no:assertrewrite",   # reescritura de asserts no funciona en bundle
+                "-p", "no:faulthandler",    # necesita sys.stderr.fileno(), no disponible
+                "--assert=plain",
+                "--override-ini=addopts=",
+                f"--rootdir={self.tests_dir}",
             ]
-
-        resultados_acumulados = []
-
-        def on_result(r):
-            resultados_acumulados.append(r)
-            self.resultado_signal.emit(r)
-
-        def on_log(msg):
-            self.log_signal.emit(msg)
-
-        plugin = QtTestPlugin(on_result, on_log)
-
+    
+        self.log_signal.emit(f"Args pytest: {args_base}")
+    
+        # ── 4. Ejecutar pytest dentro del directorio temporal ─────────
         with tempfile.TemporaryDirectory(prefix="sgregalos_test_") as tmpdir:
             args = args_base + ["--basetemp", tmpdir]
+    
             self.log_signal.emit(f"Directorio temporal: {tmpdir}")
             self.log_signal.emit(f"Ejecutando tests desde: {self.tests_dir}")
-
+    
             try:
                 exit_code = pytest.main(args, plugins=[plugin])
             except Exception as e:
                 self.log_signal.emit(f"ERROR al ejecutar pytest: {e}")
                 self.log_signal.emit(traceback.format_exc())
                 exit_code = -1
-
+    
         total    = len(resultados_acumulados)
         pasados  = sum(1 for r in resultados_acumulados if r["estado"] == "PASS")
         fallidos = sum(1 for r in resultados_acumulados if r["estado"] == "FAIL")
         saltados = sum(1 for r in resultados_acumulados if r["estado"] == "SKIP")
-
+    
         self.finalizado_signal.emit({
             "resultados": resultados_acumulados,
-            "total":    total,
-            "pasados":  pasados,
-            "fallidos": fallidos,
-            "saltados": saltados,
-            "exit_code": exit_code,
+            "total":      total,
+            "pasados":    pasados,
+            "fallidos":   fallidos,
+            "saltados":   saltados,
+            "exit_code":  exit_code,
         })
-
-
 # =============================================================================
 # Panel de información del sistema
 # =============================================================================

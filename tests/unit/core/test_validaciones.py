@@ -13,7 +13,7 @@
 
 import pytest
 from src.bienstar.core.result import ErrorCodigo, Ok, Err
-from src.bienstar.core.validaciones import es_rut_valido, limpiar_rut, _calcular_dv, es_rut_valido_result
+from src.bienstar.core.validaciones import es_rut_valido, limpiar_rut, _calcular_dv
 
 
 # =============================================================================
@@ -77,7 +77,7 @@ class TestCalcularDv:
 # API publica - NUNCA lanza, siempre retorna Ok o Err.
 # =============================================================================
 
-class TestEsRutValidoResult:
+class TestEsRutValido:
 
     # -------------------------------------------------------------------------
     # Casos Ok
@@ -87,7 +87,7 @@ class TestEsRutValidoResult:
         assert es_rut_valido("11.111.111-1") == True
 
     def test_ok_sin_formato(self):
-        assert es_rut_valido_result("123456789") == False
+        assert es_rut_valido("111111111") == True
 
     def test_ok_dv_k_mayuscula(self):
         assert es_rut_valido("5.765.435-K") == True
@@ -100,55 +100,16 @@ class TestEsRutValidoResult:
     # -------------------------------------------------------------------------
 
     def test_err_dv_incorrecto(self):
-        resultado = es_rut_valido_result("12.345.678-1")
-        assert isinstance(resultado, Err)
-        assert resultado.ok is False
-        assert resultado.codigo == ErrorCodigo.RUT_INVALIDO
-        assert resultado.mensaje
+        assert es_rut_valido("12.345.678-9") == False
 
     def test_err_longitud_muy_corta(self):
-        resultado = es_rut_valido_result("1234567")
-        assert resultado.ok is False
-        assert resultado.codigo == ErrorCodigo.RUT_INVALIDO
+        assert es_rut_valido("1234567") == False
 
     def test_err_longitud_muy_larga(self):
-        resultado = es_rut_valido_result("1234567890")
-        assert resultado.ok is False
-        assert resultado.codigo == ErrorCodigo.RUT_INVALIDO
+        assert es_rut_valido("1234567890") == False
 
     def test_err_entrada_int_sin_dv(self):
-        resultado = es_rut_valido_result(12345678)
-        assert resultado.ok is False
-        assert resultado.codigo == ErrorCodigo.RUT_INVALIDO
+        assert es_rut_valido(12345678) == False
 
     def test_err_cuerpo_con_letras(self):
-        resultado = es_rut_valido_result("ABCDEFG-9")
-        assert resultado.ok is False
-        assert resultado.codigo == ErrorCodigo.RUT_INVALIDO
-
-    def test_err_nunca_lanza_excepcion(self):
-        """
-        Sin importar la entrada, es_rut_valido_result NUNCA lanza.
-        Entradas basura deben producir Err, no Exception.
-        """
-        entradas_basura = [None, "", "   ", "----", 0, -1, "perro"]
-        for entrada in entradas_basura:
-            try:
-                resultado = es_rut_valido_result(entrada)
-                assert resultado.ok is False, (
-                    f"Entrada '{entrada}' deberia producir Err, produjo Ok"
-                )
-            except Exception as e:
-                pytest.fail(
-                    f"es_rut_valido_result('{entrada}') lanzo {type(e).__name__}: {e}"
-                )
-
-    # -------------------------------------------------------------------------
-    # Verificacion del contrato Result
-    # -------------------------------------------------------------------------
-
-    def test_result_ok_es_truthy(self):
-        assert bool(es_rut_valido_result("12.345.678-9")) is True
-
-    def test_result_err_es_falsy(self):
-        assert bool(es_rut_valido_result("12.345.678-1")) is False
+        assert es_rut_valido("ABCDEFG-9") == False

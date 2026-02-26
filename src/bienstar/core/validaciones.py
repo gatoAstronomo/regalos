@@ -4,7 +4,7 @@
 # FUENTE ÚNICA DE VERDAD para lógica de validación.
 # Importada por:
 #   - db/connection.py      → es_rut_valido_sqlite() como UDF SQLite
-#   - empleados/services.py → es_rut_valido_result() antes del INSERT
+#   - empleados/services.py → es_rut_valido() antes del INSERT
 #
 # NUNCA duplicar esta lógica en otro módulo.
 #
@@ -12,13 +12,11 @@
 #   - _calcular_dv()         → función interna pura, puede lanzar ValueError
 #                              porque sus precondiciones son responsabilidad
 #                              del llamador interno (no del usuario final).
-#   - es_rut_valido_result() → API pública, retorna Result, NUNCA lanza.
+#   - es_rut_valido()        → API pública, retorna bool, NUNCA lanza.
 #   - es_rut_valido_sqlite() → wrapper int para UDF SQLite.
 # =============================================================================
 
 from __future__ import annotations
-from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
-
 
 # ---------------------------------------------------------------------------
 # Normalización — paso 1 del procedimiento
@@ -98,7 +96,7 @@ def _calcular_dv(cuerpo: str | int) -> str:
 # Validacion publica — API para la capa de servicio
 # ---------------------------------------------------------------------------
 
-def es_rut_valido(rut: str | int) -> Result[str]:
+def es_rut_valido(rut: str | int) -> bool:
     """
     Valida si un RUT chileno.
 
@@ -106,8 +104,8 @@ def es_rut_valido(rut: str | int) -> Result[str]:
         rut: RUT en cualquier formato. str o int.
 
     Returns:
-        Ok(rut_limpio)              -> RUT valido, valor es el rut normalizado
-        Err(RUT_INVALIDO, mensaje)  -> RUT invalido, mensaje listo para la UI
+        True            -> RUT valido, valor es el rut normalizado
+        False           -> RUT invalido
     """
     rut_limpio = limpiar_rut(rut)
 
@@ -138,6 +136,6 @@ def es_rut_valido_sqlite(rut: str | int) -> int:
     Registrar en connection.py:
         conn.create_function("es_rut_valido", 1, es_rut_valido_sqlite)
 
-    NO usar esta funcion en la capa de servicio — usar es_rut_valido_result().
+    NO usar esta funcion en la capa de servicio — usar es_rut_valido().
     """
-    return 1 if es_rut_valido(rut) == True else 0
+    return 1 if es_rut_valido(rut) else 0

@@ -1,6 +1,7 @@
-tests/compatibility/__pycache__
+**/__pycache__/
 .pytest_cache/
 .vscode/
 docs/
 build/
 dist/
+data/bienstar.db

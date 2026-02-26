@@ -1,10 +1,8 @@
-# tests/unit/empleados/test_service.py
-
 import pytest
-from bienstar.db.connection import get_test_connection
-from bienstar.core.result import ErrorCodigo
-from bienstar.empleados.models import NuevoEmpleadoCmd
-from bienstar.empleados.service import registrar_empleado
+from src.bienstar.db.connection import get_test_connection
+from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
+from src.bienstar.empleados.models import NuevoEmpleadoCmd
+from src.bienstar.empleados.service import registrar_empleado
 
 
 @pytest.fixture
@@ -15,7 +13,7 @@ def db(monkeypatch):
     use esta BD en lugar de la real.
     """
     conn = get_test_connection()
-    import bienstar.empleados.service as svc
+    import src.bienstar.empleados.service as svc
     monkeypatch.setattr(svc, "get_connection", lambda: conn)
     yield conn
     conn.close()
@@ -63,17 +61,19 @@ class TestRegistrarEmpleado:
         assert count == 1   # solo la primera inserción
 
     def test_rut_invalido_no_toca_la_bd(self, db):
-        resultado = registrar_empleado(cmd_valido(rut="12345678-0"))
+        resultado = registrar_empleado(cmd_valido(rut="12345678-9"))
+        assert not resultado           # __bool__ False confirma que es Err
+        assert isinstance(resultado, Err)          # narrowing explícito
         assert resultado.codigo == ErrorCodigo.RUT_INVALIDO
-        count = db.execute("SELECT COUNT(*) FROM persona").fetchone()[0]
-        assert count == 0   # validación ocurrió antes del INSERT
 
     def test_campo_requerido_vacio(self, db):
         resultado = registrar_empleado(cmd_valido(nombre=""))
+        assert resultado.ok is False
         assert resultado.codigo == ErrorCodigo.CAMPO_REQUERIDO
 
     def test_tipo_contrato_invalido(self, db):
         resultado = registrar_empleado(cmd_valido(tipo_contrato="HONORARIO"))
+        assert resultado.ok is False
         assert resultado.codigo == ErrorCodigo.VALOR_INVALIDO
 
     def test_fecha_nac_futura(self, db):

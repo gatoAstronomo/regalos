@@ -1,5 +1,6 @@
 # empleados/models.py
 
+import sqlite3
 from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
@@ -132,13 +133,184 @@ class NuevoEmpleadoCmd:
         ))
 
 
+# empleados/models.py  — agrega al archivo existente
+# (NuevoEmpleadoCmd permanece sin cambios arriba)
+
+from __future__ import annotations
+from dataclasses import dataclass
+from datetime import date
+
+# ─────────────────────────────────────────────────────────────────────────────
+# READ MODELS
+# Representan filas que salen de la BD, ya validadas por constraints.
+# Son inmutables (frozen=True): nunca se modifican, se descartan y recrean.
+# Se construyen desde sqlite3.Row vía .desde_row() — única entrada válida.
+# ─────────────────────────────────────────────────────────────────────────────
+
+
 @dataclass(frozen=True)
-class EmpleadoRegistrado:
-    emp_id:        int
-    per_id:        int
-    rut:           str
-    nombre:        str
-    fecha_nac:     str
-    sexo:          str
-    tipo_contrato: str
-    fecha_inicio:  str
+class EmpleadoActivo:
+    """
+    Proyección de v_empleados_activos.
+    Usado en: tabla principal de empleados, búsquedas, selector de empleado
+    al registrar hijos o cargas.
+
+    Campos omitidos intencionalmente:
+        - emp_id, per_id: IDs internos, nunca visibles en UI
+        - emp_activo: siempre True en esta vista, redundante
+        - emp_fecha_baja: NULL en activos, no aplica
+    """
+    rut:            str
+    nombre:         str
+    fecha_nac:      date
+    sexo:           str          # 'MASCULINO' | 'FEMENINO'
+    salud:          str | None   # NULL permitido en BD
+    tipo_contrato:  str
+    fecha_inicio:   date
+
+    # ------------------------------------------------------------------
+    # Campo calculado — no viene de la BD, se deriva en Python
+    # Separado para que sea explícito que es derivado, no almacenado
+    # ------------------------------------------------------------------
+    @property
+    def edad(self) -> int:
+        """Años cumplidos al día de hoy. RN-MVP-06: nunca almacenada."""
+        hoy = date.today()
+        años = hoy.year - self.fecha_nac.year
+        if (hoy.month, hoy.day) < (self.fecha_nac.month, self.fecha_nac.day):
+            años -= 1
+        return años
+
+    @property
+    def nombre_salud_display(self) -> str:
+        """Etiqueta amigable para UI. NULL → 'Sin registrar'."""
+        return self.salud if self.salud else "Sin registrar"
+
+    # ------------------------------------------------------------------
+    # Constructor desde sqlite3.Row — única entrada válida desde fuera
+    # ------------------------------------------------------------------
+    @classmethod
+    def desde_row(cls, row: sqlite3.Row) -> EmpleadoActivo:
+        return cls(
+            rut           = row["per_rut"],
+            nombre        = row["per_nombre"],
+            fecha_nac     = date.fromisoformat(row["per_fecha_nac"]),
+            sexo          = row["per_sexo"],
+            salud         = row["per_salud"],
+            tipo_contrato = row["emp_tipo_contrato"],
+            fecha_inicio  = date.fromisoformat(row["emp_fecha_inicio"]),
+        )
+
+
+@dataclass(frozen=True)
+class HijoElegible:
+    """
+    Proyección de v_hijos_con_edad, filtrada por EDAD_MAX_REGALO.
+    Usado en: tabla de elegibles navidad, generación de lista de regalos,
+    exportación Excel del proceso navideño.
+
+    'elegible' aquí significa: edad <= config.EDAD_MAX_REGALO
+    Y empleado activo (garantizado por la vista).
+    El filtro de edad se aplica en el servicio, no en la vista (RN-MVP-05).
+    """
+    rut:             str
+    nombre:          str
+    fecha_nac:       date
+    sexo:            str      # 'MASCULINO' | 'FEMENINO'
+    edad_actual:     int      # calculado en la vista SQL, no almacenado
+    nombre_empleado: str      # desnormalizado desde persona del empleado
+    rut_empleado:    str      # para cruzar con otros módulos si es necesario
+
+    @property
+    def sexo_display(self) -> str:
+        """Etiqueta para columna en tabla UI y exportación Excel."""
+        return "F" if self.sexo == "FEMENINO" else "M"
+
+    @classmethod
+    def desde_row(cls, row: sqlite3.Row) -> HijoElegible:
+        return cls(
+            rut             = row["per_rut"],
+            nombre          = row["per_nombre"],
+            fecha_nac       = date.fromisoformat(row["per_fecha_nac"]),
+            sexo            = row["per_sexo"],
+            edad_actual     = int(row["edad_actual"]),
+            nombre_empleado = row["nombre_empleado"],
+            rut_empleado    = row["rut_empleado"],
+        )
+
+
+@dataclass(frozen=True)
+class CargaVigente:
+    """
+    Proyección de v_cargas_vigentes.
+    Usado en: tabla de cargas por empleado, cálculo de asignación familiar,
+    exportación del listado de cargas.
+
+    'vigente' significa: cf_fecha_termino IS NULL o futura (filtrado en vista).
+    """
+    # ── Identificación de la carga ────────────────────────────────────
+    rut_carga:             str
+    nombre_carga:          str
+    sexo_carga:            str       # 'MASCULINO' | 'FEMENINO'
+    fecha_nac_carga:       date
+    edad_carga:            int       # calculado en vista SQL
+
+    # ── Relación con el empleado ──────────────────────────────────────
+    rut_empleado:          str
+    nombre_empleado:       str
+
+    # ── Datos de la carga en sí ───────────────────────────────────────
+    tipo_relacion:         str       # valor del CHECK enum en BD
+    fecha_inicio:          date
+    fecha_termino:         date | None   # None = vigente sin fecha de término
+    condicion_especial:    str | None    # "estudiante regular", "inválido", etc.
+
+    @property
+    def tipo_relacion_display(self) -> str:
+        """
+        Etiqueta amigable para UI. Mapea los valores internos del CHECK
+        a texto en español natural que la encargada reconoce.
+        RNF-MVP-01: lenguaje natural, sin valores técnicos visibles.
+        """
+        _etiquetas: dict[str, str] = {
+            "CONYUGE":                   "Cónyuge",
+            "CONYUGE_EMBARAZADA":        "Cónyuge embarazada",
+            "TRABAJADORA_EMBARAZADA":    "Trabajadora embarazada",
+            "CONVIVIENTE_CIVIL":         "Conviviente civil (AUC)",
+            "HIJO":                      "Hijo/a",
+            "HIJO_INVALIDO":             "Hijo/a inválido/a",
+            "NIETO":                     "Nieto/a",
+            "MADRE_VIUDA":               "Madre viuda",
+            "ASCENDIENTE":               "Padre/madre/abuelo/a",
+            "MENOR_JUDICIAL":            "Menor (resolución judicial)",
+            "MENOR_INSTITUCIONAL":       "Menor institucional",
+        }
+        return _etiquetas.get(self.tipo_relacion, self.tipo_relacion)
+
+    @property
+    def sexo_display(self) -> str:
+        return "F" if self.sexo_carga == "FEMENINO" else "M"
+
+    @property
+    def vigente_indefinido(self) -> bool:
+        """True si la carga no tiene fecha de término definida."""
+        return self.fecha_termino is None
+
+    @classmethod
+    def desde_row(cls, row: sqlite3.Row) -> CargaVigente:
+        return cls(
+            rut_carga          = row["rut_carga"],
+            nombre_carga       = row["nombre_carga"],
+            sexo_carga         = row["sexo_carga"],
+            fecha_nac_carga    = date.fromisoformat(row["fecha_nac_carga"]),
+            edad_carga         = int(row["edad_carga"]),
+            rut_empleado       = row["rut_empleado"],
+            nombre_empleado    = row["nombre_empleado"],
+            tipo_relacion      = row["cf_tipo_relacion"],
+            fecha_inicio       = date.fromisoformat(row["cf_fecha_inicio"]),
+            fecha_termino      = (
+                date.fromisoformat(row["cf_fecha_termino"])
+                if row["cf_fecha_termino"] else None
+            ),
+            condicion_especial = row["cf_condicion_especial"],
+        )

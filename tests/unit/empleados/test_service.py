@@ -2,7 +2,7 @@ import pytest
 from src.bienstar.db.connection import get_test_connection
 from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
 from src.bienstar.empleados.models import NuevoEmpleadoCmd
-from src.bienstar.empleados.service import registrar_empleado
+from src.bienstar.empleados.services import registrar_empleado
 
 
 @pytest.fixture
@@ -13,7 +13,7 @@ def db(monkeypatch):
     use esta BD en lugar de la real.
     """
     conn = get_test_connection()
-    import src.bienstar.empleados.service as svc
+    import src.bienstar.empleados.services as svc
     monkeypatch.setattr(svc, "get_connection", lambda: conn)
     yield conn
     conn.close()

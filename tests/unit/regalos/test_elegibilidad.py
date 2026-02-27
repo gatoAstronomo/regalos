@@ -115,18 +115,69 @@ class TestElegibilidadRegaloAnual:
 
 # tests/unit/regalos/test_elegibilidad.py
 
+# tests/unit/regalos/test_elegibilidad.py
 from src.bienstar.regalos.services import obtener_hijos_elegibles
 
-class TestObtenerHijosElegibles:
 
-    def test_retorna_hijo_de_empleado_activo(self, db):
-        """RN-MVP-05: hijo con edad válida y empleado activo aparece."""
+class TestObtenerHijosElegibles:
+    """
+    Cubre RN-MVP-05: hijo elegible si edad <= 14 Y empleado activo.
+    Cubre RN-MVP-11: empleado inactivo no genera elegibilidad.
+    """
+
+    def test_retorna_hijo_de_empleado_activo_con_edad_valida(self, db):
+        """
+        RN-MVP-05: hijo con edad <= 14 y empleado activo debe aparecer.
+        Pedro Pérez (98765432-1), nacido 2012, empleado Juan activo.
+        """
         hijos = obtener_hijos_elegibles(db, año_regalo=2024)
         ruts = [h["per_rut"] for h in hijos]
         assert "98765432-1" in ruts
 
     def test_excluye_hijo_de_empleado_inactivo(self, db):
-        """RN-MVP-05 + RN-MVP-11: mismo criterio de edad, empleado inactivo."""
+        """
+        RN-MVP-11: hijo con edad válida pero empleado inactivo NO aparece.
+        Luis Gómez (22222222-2), nacido 2013, empleado Ana inactiva.
+        """
         hijos = obtener_hijos_elegibles(db, año_regalo=2024)
         ruts = [h["per_rut"] for h in hijos]
         assert "22222222-2" not in ruts
+
+    def test_excluye_hijo_mayor_de_14(self, db):
+        """
+        RN-MVP-05: hijo mayor de 14 años NO aparece aunque empleado esté activo.
+        Carlos Pérez (33333333-3), nacido 2005, ~19 años en 2024.
+        """
+        hijos = obtener_hijos_elegibles(db, año_regalo=2024)
+        ruts = [h["per_rut"] for h in hijos]
+        assert "33333333-3" not in ruts
+
+    def test_total_elegibles_es_exactamente_uno(self, db):
+        """
+        Guarda de regresión: solo Pedro Pérez es elegible en el fixture.
+        Si este número cambia, alguna RN fue modificada o el fixture tiene un error.
+        """
+        hijos = obtener_hijos_elegibles(db, año_regalo=2024)
+        assert len(hijos) == 1
+
+    def test_estructura_del_resultado(self, db):
+        """
+        Contrato de datos: el resultado debe exponer los campos
+        que la UI necesita para mostrar la tabla de elegibles.
+        """
+        hijos = obtener_hijos_elegibles(db, año_regalo=2024)
+        assert len(hijos) == 1
+        hijo = hijos[0]
+
+        campos_requeridos = {
+            "per_rut",
+            "per_nombre",
+            "per_fecha_nac",
+            "per_sexo",
+            "edad_actual",
+            "nombre_empleado",
+        }
+        campos_presentes = set(hijo.keys())
+        assert campos_requeridos <= campos_presentes, (
+            f"Faltan campos en el resultado: {campos_requeridos - campos_presentes}"
+        )

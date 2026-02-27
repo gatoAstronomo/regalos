@@ -20,40 +20,61 @@ class Schema:
     # DDL principal — ejecutar en orden, dentro de una transacción
     # -------------------------------------------------------------------------
     create_schema: str = """
--- ============================================================
--- TABLAS
--- ============================================================
+-- =============================================================================
+-- db/schema.py — DDL del schema MVP (v2)
+--
+-- CAMBIOS RESPECTO A v1:
+--   - persona: agrega per_salud (sistema de salud previsional)
+--   - persona: per_sexo cambia a 'M'/'F' en BD? NO — mantiene MASCULINO/FEMENINO
+--     para legibilidad. Conversión ocurre en capa de servicio/importación.
+--   - nueva tabla: carga_familiar (prefijo cf) — módulo asignación familiar
+--   - carga_familiar.per_id referencia a persona (quien ES la carga)
+--   - carga_familiar.emp_id referencia a empleado (quien TIENE la carga)
+--   - hijo permanece sin cambios: modela exclusivamente el beneficio navideño
+--
+-- DECISIONES DOCUMENTADAS:
+--   - salud va en persona (no en empleado): aplica a jubilados y futuras cargas
+--   - cf_tipo_relacion como CHECK enum (MVP). Migrar a tabla catálogo en Fase 2
+--     si el negocio necesita configurar tipos sin cambiar código.
+--   - cf_condicion_especial para casos como "inválido", "estudiante regular",
+--     "embarazada" — texto libre en MVP, estructurar en Fase 2
+--   - FONASA es único; las Isapres son N. En MVP todas van como texto plano.
+--     No se crea tabla isapre para MVP.
+-- =============================================================================
 
--- Tabla persona (CORREGIDA)
 CREATE TABLE IF NOT EXISTS persona (
     per_id          INTEGER PRIMARY KEY AUTOINCREMENT,
     per_rut         VARCHAR(10) UNIQUE NOT NULL,
     per_nombre      VARCHAR(100) NOT NULL,
-    per_fecha_nac   DATE NOT NULL,  -- Se recomienda usar TEXT para fechas en SQLite
+    per_fecha_nac   DATE NOT NULL,
     per_sexo        TEXT CHECK(per_sexo IN ('MASCULINO','FEMENINO')) NOT NULL,
+    per_salud       TEXT CHECK(per_salud IN (
+                        'FONASA',
+                        'BANMEDICA',
+                        'COLMENA GOLDEN CROSS',
+                        'CONSALUD',
+                        'CRUZ BLANCA',
+                        'NUEVA MASVIDA',
+                        'VIDA TRES',
+                        'ESENCIAL'
+                    )) NULL,                    -- NULL permite registrar persona sin salud aún
     per_direccion   VARCHAR(150) NULL,
     per_comuna      VARCHAR(60)  NULL,
-    -- RN-MVP-01: validar_rut se llama desde Python antes del INSERT.
-    -- SQLite no soporta UDF en CHECK, por eso no está aquí.
     CONSTRAINT chk_fecha_nac_valid CHECK (
-        per_fecha_nac IS DATE(per_fecha_nac, '+0 days')  -- Solo validación de formato
-        -- La validación de fecha futura se mueve a un trigger
+        per_fecha_nac IS DATE(per_fecha_nac, '+0 days')
     )
 );
 
--- Trigger para validar que la fecha de nacimiento no sea futura
+-- Triggers fecha nacimiento (sin cambios)
 CREATE TRIGGER trg_persona_fecha_nac_futura
-BEFORE INSERT ON persona
-FOR EACH ROW
+BEFORE INSERT ON persona FOR EACH ROW
 BEGIN
     SELECT RAISE(ABORT, 'La fecha de nacimiento no puede ser futura')
     WHERE NEW.per_fecha_nac > DATE('now');
 END;
 
--- Trigger similar para UPDATE (opcional pero recomendado)
 CREATE TRIGGER trg_persona_fecha_nac_futura_update
-BEFORE UPDATE ON persona
-FOR EACH ROW
+BEFORE UPDATE ON persona FOR EACH ROW
 BEGIN
     SELECT RAISE(ABORT, 'La fecha de nacimiento no puede ser futura')
     WHERE NEW.per_fecha_nac > DATE('now');
@@ -73,12 +94,66 @@ CREATE TABLE IF NOT EXISTS empleado (
         CHECK (emp_fecha_baja IS NULL OR emp_fecha_baja >= emp_fecha_inicio)
 );
 
+-- tabla hijo: sin cambios. Modela exclusivamente el beneficio navideño.
+-- Una persona puede ser hijo (navidad) Y carga familiar (asignación) sin conflicto.
 CREATE TABLE IF NOT EXISTS hijo (
     hij_id  INTEGER PRIMARY KEY AUTOINCREMENT,
     emp_id  INTEGER NOT NULL,
-    per_id  INTEGER NOT NULL UNIQUE,          -- RN-MVP-04: un hijo, un empleado
+    per_id  INTEGER NOT NULL UNIQUE,
     FOREIGN KEY (emp_id) REFERENCES empleado(emp_id) ON DELETE RESTRICT,
     FOREIGN KEY (per_id) REFERENCES persona(per_id)  ON DELETE RESTRICT
+);
+
+-- =============================================================================
+-- NUEVA TABLA: carga_familiar
+-- Módulo: Asignación Familiar
+-- Separada completamente del módulo navidad (tabla hijo).
+--
+-- Tipos de relación según Ley de Asignación Familiar (Chile):
+--   CONYUGE              — cónyuge
+--   CONYUGE_EMBARAZADA   — cónyuge embarazada
+--   TRABAJADORA_EMBARAZADA — la empleada misma (caso especial)
+--   CONVIVIENTE_CIVIL    — AUC
+--   HIJO                 — hijo/a, hijastro/a hasta 18 (o 24 si estudia)
+--   HIJO_INVALIDO        — sin límite de edad
+--   NIETO                — nieto/a, bisnieto/a huérfano/abandonado
+--   MADRE_VIUDA          — madre viuda del empleado
+--   ASCENDIENTE          — padre, madre, abuelo/a +65 años o inválido
+--   MENOR_JUDICIAL       — menor bajo custodia judicial
+--   MENOR_INSTITUCIONAL  — huérfano en institución del Estado
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS carga_familiar (
+    cf_id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    emp_id                  INTEGER NOT NULL,
+    per_id                  INTEGER NOT NULL,      -- la persona que ES la carga
+    cf_tipo_relacion        TEXT CHECK(cf_tipo_relacion IN (
+                                'CONYUGE',
+                                'CONYUGE_EMBARAZADA',
+                                'TRABAJADORA_EMBARAZADA',
+                                'CONVIVIENTE_CIVIL',
+                                'HIJO',
+                                'HIJO_INVALIDO',
+                                'NIETO',
+                                'MADRE_VIUDA',
+                                'ASCENDIENTE',
+                                'MENOR_JUDICIAL',
+                                'MENOR_INSTITUCIONAL'
+                            )) NOT NULL,
+    cf_fecha_inicio         DATE NOT NULL,
+    cf_fecha_termino        DATE NULL,             -- NULL = vigente
+    cf_condicion_especial   TEXT NULL,             -- "estudiante regular", "inválido", etc.
+                                                   -- texto libre en MVP
+    cf_activo               BOOLEAN GENERATED ALWAYS AS (
+                                cf_fecha_termino IS NULL
+                                OR cf_fecha_termino >= DATE('now')
+                            ) VIRTUAL,             -- calculado, nunca almacenado
+    FOREIGN KEY (emp_id) REFERENCES empleado(emp_id) ON DELETE RESTRICT,
+    FOREIGN KEY (per_id) REFERENCES persona(per_id)  ON DELETE RESTRICT,
+    -- RN: un mismo per_id puede estar como carga de distintos empleados,
+    -- pero NO dos veces activas para el mismo empleado con mismo tipo.
+    -- La unicidad se valida en la capa de servicio (cf_fecha_termino NULL complica UNIQUE).
+    CONSTRAINT chk_cf_fechas
+        CHECK (cf_fecha_termino IS NULL OR cf_fecha_termino >= cf_fecha_inicio)
 );
 
 CREATE TABLE IF NOT EXISTS regalo (
@@ -92,7 +167,7 @@ CREATE TABLE IF NOT EXISTS regalo (
     reg_fecha_entrega   DATE    NULL,
     reg_firma_recibida  BOOLEAN DEFAULT 0 NOT NULL,
     FOREIGN KEY (hij_id) REFERENCES hijo(hij_id) ON DELETE RESTRICT,
-    CONSTRAINT uk_hijo_año  UNIQUE (hij_id, reg_año),        -- RN-MVP-07
+    CONSTRAINT uk_hijo_año  UNIQUE (hij_id, reg_año),
     CONSTRAINT chk_año      CHECK (reg_año >= 2020 AND reg_año <= 2100),
     CONSTRAINT chk_monto    CHECK (reg_monto IS NULL OR reg_monto >= 0),
     CONSTRAINT chk_fechas   CHECK (
@@ -111,47 +186,33 @@ CREATE TABLE IF NOT EXISTS telefono (
 -- ============================================================
 -- ÍNDICES
 -- ============================================================
-
-CREATE INDEX IF NOT EXISTS idx_empleado_activo  ON empleado(emp_activo);
-CREATE INDEX IF NOT EXISTS idx_hijo_emp         ON hijo(emp_id);
-CREATE INDEX IF NOT EXISTS idx_regalo_año       ON regalo(reg_año);
-CREATE INDEX IF NOT EXISTS idx_regalo_entregado ON regalo(reg_entregado);
+CREATE INDEX IF NOT EXISTS idx_empleado_activo      ON empleado(emp_activo);
+CREATE INDEX IF NOT EXISTS idx_hijo_emp             ON hijo(emp_id);
+CREATE INDEX IF NOT EXISTS idx_regalo_año           ON regalo(reg_año);
+CREATE INDEX IF NOT EXISTS idx_regalo_entregado     ON regalo(reg_entregado);
+CREATE INDEX IF NOT EXISTS idx_cf_emp               ON carga_familiar(emp_id);
+CREATE INDEX IF NOT EXISTS idx_cf_per               ON carga_familiar(per_id);
+CREATE INDEX IF NOT EXISTS idx_cf_fecha_termino     ON carga_familiar(cf_fecha_termino);
 
 -- ============================================================
--- VISTAS
+-- VISTAS ACTUALIZADAS
 -- ============================================================
 
--- Vista: empleados activos (uso frecuente)
 CREATE VIEW IF NOT EXISTS v_empleados_activos AS
 SELECT
-    e.emp_id,
-    e.per_id,
-    p.per_rut,
-    p.per_nombre,
-    p.per_fecha_nac,
-    p.per_sexo,
-    e.emp_tipo_contrato,
-    e.emp_fecha_inicio
+    e.emp_id, e.per_id,
+    p.per_rut, p.per_nombre, p.per_fecha_nac,
+    p.per_sexo, p.per_salud,
+    e.emp_tipo_contrato, e.emp_fecha_inicio
 FROM empleado e
 JOIN persona p ON e.per_id = p.per_id
 WHERE e.emp_activo = 1;
 
--- Vista: hijos de empleados activos CON su edad calculada.
--- NOTA: NO filtra por edad máxima de elegibilidad.
---       Ese filtro se aplica en la capa de servicio (RN-MVP-05)
---       usando config.EDAD_MAX_REGALO para que sea configurable.
---
--- Criterio de edad: años cumplidos al día de hoy.
--- Fórmula: diferencia de años - 1 si aún no llegó el cumpleaños este año.
+-- Vista hijos navidad (sin cambios en lógica)
 CREATE VIEW IF NOT EXISTS v_hijos_con_edad AS
 SELECT
-    h.hij_id,
-    h.emp_id,
-    h.per_id,
-    p.per_rut,
-    p.per_nombre,
-    p.per_fecha_nac,
-    p.per_sexo,
+    h.hij_id, h.emp_id, h.per_id,
+    p.per_rut, p.per_nombre, p.per_fecha_nac, p.per_sexo,
     (strftime('%Y','now') - strftime('%Y', p.per_fecha_nac)) -
         (strftime('%m-%d','now') < strftime('%m-%d', p.per_fecha_nac))
         AS edad_actual,
@@ -161,4 +222,30 @@ JOIN persona p  ON h.per_id  = p.per_id
 JOIN empleado e ON h.emp_id  = e.emp_id
 JOIN persona ep ON e.per_id  = ep.per_id
 WHERE e.emp_activo = 1;
+
+-- Vista nueva: cargas familiares vigentes
+CREATE VIEW IF NOT EXISTS v_cargas_vigentes AS
+SELECT
+    cf.cf_id,
+    cf.emp_id,
+    cf.per_id,
+    ep.per_rut          AS rut_empleado,
+    ep.per_nombre       AS nombre_empleado,
+    cp.per_rut          AS rut_carga,
+    cp.per_nombre       AS nombre_carga,
+    cp.per_sexo         AS sexo_carga,
+    cp.per_fecha_nac    AS fecha_nac_carga,
+    (strftime('%Y','now') - strftime('%Y', cp.per_fecha_nac)) -
+        (strftime('%m-%d','now') < strftime('%m-%d', cp.per_fecha_nac))
+        AS edad_carga,
+    cf.cf_tipo_relacion,
+    cf.cf_fecha_inicio,
+    cf.cf_fecha_termino,
+    cf.cf_condicion_especial
+FROM carga_familiar cf
+JOIN empleado  e  ON cf.emp_id = e.emp_id
+JOIN persona   ep ON e.per_id  = ep.per_id
+JOIN persona   cp ON cf.per_id = cp.per_id
+WHERE (cf.cf_fecha_termino IS NULL OR cf.cf_fecha_termino >= DATE('now'))
+  AND e.emp_activo = 1;
 """

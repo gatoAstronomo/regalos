@@ -5,3 +5,4 @@ docs/
 build/
 dist/
 data/bienstar.db
+**/__pycache__/

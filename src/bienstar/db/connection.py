@@ -7,7 +7,7 @@ from src.bienstar.db.schema import Schema
 from src.bienstar import config  # ← config.py ya existe en tu estructura
 
 
-def _configurar_conexion(conn: sqlite3.Connection) -> sqlite3.Connection:
+def configurar_conexion(conn: sqlite3.Connection) -> sqlite3.Connection:
     """Aplica configuración común a cualquier conexión."""
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -25,21 +25,9 @@ def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
     """
     path = db_path or config.DB_PATH
     conn = sqlite3.connect(path)
-    return _configurar_conexion(conn)
+    return configurar_conexion(conn)
 
-
-def get_test_connection() -> sqlite3.Connection:
-    """
-    Conexión en memoria para tests. Schema aplicado automáticamente.
-    No requiere cleanup de archivos.
-    """
-    conn = sqlite3.connect(":memory:")
-    _configurar_conexion(conn)
-    apply_schema(conn)
-    return conn
-
-
-def apply_schema(conn: sqlite3.Connection) -> None:
+def apply_schema(conn: sqlite3.Connection) -> sqlite3.Connection:
     """
     Aplica DDL sobre una conexión existente.
     Uso: fixtures de tests, o initialize_db().
@@ -47,6 +35,7 @@ def apply_schema(conn: sqlite3.Connection) -> None:
     schema = Schema(name="bienestar_mvp", version=1)
     with conn:
         conn.executescript(schema.create_schema)
+    return conn
 
 
 def initialize_db(db_path: Path | None = None) -> None:

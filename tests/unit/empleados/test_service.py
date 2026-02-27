@@ -1,22 +1,7 @@
 import pytest
-from src.bienstar.db.connection import get_test_connection
 from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
 from src.bienstar.empleados.models import NuevoEmpleadoCmd
 from src.bienstar.empleados.services import registrar_empleado
-
-
-@pytest.fixture
-def db(monkeypatch):
-    """
-    BD en memoria aislada por test.
-    monkeypatch reemplaza get_connection() para que el service
-    use esta BD en lugar de la real.
-    """
-    conn = get_test_connection()
-    import src.bienstar.empleados.services as svc
-    monkeypatch.setattr(svc, "get_connection", lambda: conn)
-    yield conn
-    conn.close()
 
 
 def cmd_valido(**kwargs) -> NuevoEmpleadoCmd:

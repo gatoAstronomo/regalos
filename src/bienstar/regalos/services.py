@@ -76,38 +76,27 @@ def es_elegible_regalo_anual(
 
 def obtener_hijos_elegibles(
     conn: sqlite3.Connection,
-    año_regalo: int | None = None,
-    edad_max: int | None = None,
+    año_regalo: int,
 ) -> list[sqlite3.Row]:
     """
-    Retorna los hijos de empleados activos que son elegibles para regalo
-    en el año indicado (por defecto el año actual).
+    RN-MVP-05: elegible si cumple <= EDAD_MAX_REGALO años
+    DURANTE el año del regalo (cualquier día del año cuenta).
 
-    La vista v_hijos_con_edad entrega todos los hijos con su edad calculada.
-    El filtro de elegibilidad se aplica aquí en Python (RN-MVP-05),
-    no en el SQL, para que EDAD_MAX_REGALO sea configurable sin tocar el schema.
+    Criterio: el niño cumple X años en el año_regalo si:
+        año_regalo - strftime('%Y', per_fecha_nac) <= EDAD_MAX_REGALO
 
-    Args:
-        conn:       Conexión SQLite activa.
-        año_regalo: Año a evaluar. Por defecto date.today().year.
-        edad_max:   Límite de edad. Por defecto config.EDAD_MAX_REGALO.
-
-    Returns:
-        Lista de rows con los hijos elegibles.
+    Esto es independiente del día — si cumple 14 en diciembre
+    y el proceso es en octubre, igual es elegible ese año.
     """
-    if año_regalo is None:
-        año_regalo = date.today().year
-    if edad_max is None:
-        edad_max = config.EDAD_MAX_REGALO
-
-    cursor = conn.execute("SELECT * FROM v_hijos_con_edad")
-    todos = cursor.fetchall()
-
-    return [
-        hijo for hijo in todos
-        if es_elegible_regalo_anual(
-            date.fromisoformat(hijo["per_fecha_nac"]),
-            año_regalo,
-            edad_max,
-        )
-    ]
+    return conn.execute("""
+        SELECT
+            per_rut,
+            per_nombre,
+            per_fecha_nac,
+            per_sexo,
+            nombre_empleado,
+            rut_empleado,
+            (? - CAST(strftime('%Y', per_fecha_nac) AS INTEGER)) AS edad_en_año_regalo
+        FROM v_hijos_con_edad
+        WHERE (? - CAST(strftime('%Y', per_fecha_nac) AS INTEGER)) <= ?
+    """, (año_regalo, año_regalo, config.EDAD_MAX_REGALO)).fetchall()

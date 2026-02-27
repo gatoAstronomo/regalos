@@ -213,10 +213,8 @@ CREATE VIEW IF NOT EXISTS v_hijos_con_edad AS
 SELECT
     h.hij_id, h.emp_id, h.per_id,
     p.per_rut, p.per_nombre, p.per_fecha_nac, p.per_sexo,
-    (strftime('%Y','now') - strftime('%Y', p.per_fecha_nac)) -
-        (strftime('%m-%d','now') < strftime('%m-%d', p.per_fecha_nac))
-        AS edad_actual,
-    ep.per_nombre AS nombre_empleado
+    ep.per_nombre AS nombre_empleadom,
+    ep.per_rut    AS rut_empleado
 FROM hijo h
 JOIN persona p  ON h.per_id  = p.per_id
 JOIN empleado e ON h.emp_id  = e.emp_id

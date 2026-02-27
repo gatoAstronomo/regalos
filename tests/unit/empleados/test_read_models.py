@@ -2,24 +2,8 @@
 import sqlite3
 import pytest
 from datetime import date
-from bienstar.empleados.models import EmpleadoActivo, HijoElegible
+from src.bienstar.empleados.models import EmpleadoActivo, HijoElegible
 
-
-def _hacer_row(datos: dict) -> sqlite3.Row:
-    """
-    Fabrica un sqlite3.Row desde un dict.
-    Reutilizable en todos los tests de read models.
-    """
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    columnas = ", ".join(datos.keys())
-    placeholders = ", ".join("?" * len(datos))
-    row = conn.execute(
-        f"SELECT {columnas} FROM (SELECT {placeholders})",
-        list(datos.values())
-    ).fetchone()
-    conn.close()
-    return row
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -27,7 +11,7 @@ def _hacer_row(datos: dict) -> sqlite3.Row:
 # ─────────────────────────────────────────────────────────────────────────────
 
 EMPLEADO_ROW_BASE = {
-    "per_rut":          "12345678-9",
+    "per_rut":         "11111111-1",
     "per_nombre":       "JUAN PÉREZ",
     "per_fecha_nac":    "1975-03-20",
     "per_sexo":         "MASCULINO",
@@ -43,26 +27,27 @@ class TestEmpleadoActivoDesdeRow:
         Contrato crítico: fecha_nac y fecha_inicio deben ser date, no str.
         Si llegan como str, los cálculos de edad fallan silenciosamente.
         """
-        emp = EmpleadoActivo.desde_row(_hacer_row(EMPLEADO_ROW_BASE))
+        row = hacer_row({**EMPLEADO_ROW_BASE})
+        emp = EmpleadoActivo.desde_row(row)
         assert isinstance(emp.fecha_nac, date)
         assert isinstance(emp.fecha_inicio, date)
 
     def test_salud_none_cuando_null(self):
         datos = {**EMPLEADO_ROW_BASE, "per_salud": None}
-        emp = EmpleadoActivo.desde_row(_hacer_row(datos))
+        emp = EmpleadoActivo.desde_row(hacer_row(datos))
         assert emp.salud is None
 
     def test_nombre_salud_display_sin_salud(self):
         datos = {**EMPLEADO_ROW_BASE, "per_salud": None}
-        emp = EmpleadoActivo.desde_row(_hacer_row(datos))
+        emp = EmpleadoActivo.desde_row(hacer_row(datos))
         assert emp.nombre_salud_display == "Sin registrar"
 
     def test_nombre_salud_display_con_salud(self):
-        emp = EmpleadoActivo.desde_row(_hacer_row(EMPLEADO_ROW_BASE))
+        emp = EmpleadoActivo.desde_row(hacer_row(EMPLEADO_ROW_BASE))
         assert emp.nombre_salud_display == "FONASA"
 
     def test_es_inmutable(self):
-        emp = EmpleadoActivo.desde_row(_hacer_row(EMPLEADO_ROW_BASE))
+        emp = EmpleadoActivo.desde_row(hacer_row(EMPLEADO_ROW_BASE))
         with pytest.raises(Exception):
             emp.nombre = "otro"  # type: ignore
 
@@ -80,7 +65,7 @@ class TestEmpleadoActivoEdad:
         if hoy.day > 1:
             fecha = date(hoy.year - 40, hoy.month, hoy.day - 1)
         datos = {**EMPLEADO_ROW_BASE, "per_fecha_nac": fecha.isoformat()}
-        emp = EmpleadoActivo.desde_row(_hacer_row(datos))
+        emp = EmpleadoActivo.desde_row(hacer_row(datos))
         assert emp.edad == 40
 
     def test_edad_correcta_cumpleanos_pendiente(self):
@@ -91,7 +76,7 @@ class TestEmpleadoActivoEdad:
         año_nac = hoy.year - 30 if mes_futuro > hoy.month else hoy.year - 31
         fecha = date(año_nac, mes_futuro, 1)
         datos = {**EMPLEADO_ROW_BASE, "per_fecha_nac": fecha.isoformat()}
-        emp = EmpleadoActivo.desde_row(_hacer_row(datos))
+        emp = EmpleadoActivo.desde_row(hacer_row(datos))
         assert emp.edad == 30
 
 
@@ -117,19 +102,19 @@ class TestHijoElegibleDesdeRow:
         tiene división. Debe castearse a int explícitamente.
         """
         datos = {**HIJO_ROW_BASE, "edad_actual": 12.0}
-        hijo = HijoElegible.desde_row(_hacer_row(datos))
+        hijo = HijoElegible.desde_row(hacer_row(datos))
         assert isinstance(hijo.edad_actual, int)
         assert hijo.edad_actual == 12
 
     def test_sexo_display_masculino(self):
-        hijo = HijoElegible.desde_row(_hacer_row(HIJO_ROW_BASE))
+        hijo = HijoElegible.desde_row(hacer_row(HIJO_ROW_BASE))
         assert hijo.sexo_display == "M"
 
     def test_sexo_display_femenino(self):
         datos = {**HIJO_ROW_BASE, "per_sexo": "FEMENINO"}
-        hijo = HijoElegible.desde_row(_hacer_row(datos))
+        hijo = HijoElegible.desde_row(hacer_row(datos))
         assert hijo.sexo_display == "F"
 
     def test_parsea_fecha_nac_como_date(self):
-        hijo = HijoElegible.desde_row(_hacer_row(HIJO_ROW_BASE))
+        hijo = HijoElegible.desde_row(hacer_row(HIJO_ROW_BASE))
         assert isinstance(hijo.fecha_nac, date)

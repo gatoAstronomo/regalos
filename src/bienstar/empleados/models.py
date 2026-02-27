@@ -1,12 +1,11 @@
 # empleados/models.py
-
-import sqlite3
 from __future__ import annotations
+import sqlite3
 from dataclasses import dataclass
 from datetime import date
 
-from bienstar.core.result import Err, ErrorCodigo, Ok, Result
-from bienstar.core.validaciones import es_rut_valido, limpiar_rut
+from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
+from src.bienstar.core.validaciones import es_rut_valido, limpiar_rut
 
 SEXOS_VALIDOS: frozenset[str] = frozenset({"MASCULINO", "FEMENINO"})
 CONTRATOS_VALIDOS: frozenset[str] = frozenset({
@@ -132,13 +131,6 @@ class NuevoEmpleadoCmd:
             direccion=direccion, comuna=comuna,
         ))
 
-
-# empleados/models.py  — agrega al archivo existente
-# (NuevoEmpleadoCmd permanece sin cambios arriba)
-
-from __future__ import annotations
-from dataclasses import dataclass
-from datetime import date
 
 # ─────────────────────────────────────────────────────────────────────────────
 # READ MODELS

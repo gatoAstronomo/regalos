@@ -5,11 +5,11 @@ import sqlite3
 from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
 from src.bienstar.db.connection import get_connection
 from src.bienstar.empleados.models import (
-    EmpleadoRegistrado,
+    EmpleadoActivo,
     NuevoEmpleadoCmd,
 )
 
-def registrar_empleado(cmd: NuevoEmpleadoCmd) -> Result[EmpleadoRegistrado]:
+def registrar_empleado(cmd: NuevoEmpleadoCmd) -> Result[EmpleadoActivo]:
     """
     UC-01: Persiste un empleado ya validado.
     Precondición: cmd fue construido con NuevoEmpleadoCmd.crear()
@@ -49,7 +49,7 @@ def registrar_empleado(cmd: NuevoEmpleadoCmd) -> Result[EmpleadoRegistrado]:
     except sqlite3.Error as e:
         return Err(ErrorCodigo.ERROR_BD, f"Error de base de datos: {e}")
 
-    return Ok(EmpleadoRegistrado(
+    return Ok(EmpleadoActivo(
         emp_id=emp_id, per_id=per_id,
         rut=cmd.rut, nombre=cmd.nombre,
         fecha_nac=cmd.fecha_nac, sexo=cmd.sexo,

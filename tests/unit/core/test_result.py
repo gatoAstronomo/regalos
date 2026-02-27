@@ -1,5 +1,5 @@
 import pytest
-from bienstar.core.result import Ok, Err, ErrorCodigo
+from src.bienstar.core.result import Ok, Err, ErrorCodigo
 
 
 class TestOk:

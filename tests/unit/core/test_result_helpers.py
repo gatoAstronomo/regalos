@@ -1,7 +1,7 @@
 # tests/unit/core/test_result_helpers.py
 import pytest
-from bienstar.core.result import ErrorCodigo, buscar_uno, listar_todos
-from bienstar.empleados.models import EmpleadoActivo
+from src.bienstar.core.result import ErrorCodigo, buscar_uno, listar_todos
+from src.bienstar.empleados.models import EmpleadoActivo
 
 
 class TestBuscarUno:

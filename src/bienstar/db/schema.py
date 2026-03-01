@@ -213,7 +213,7 @@ CREATE VIEW IF NOT EXISTS v_hijos_con_edad AS
 SELECT
     h.hij_id, h.emp_id, h.per_id,
     p.per_rut, p.per_nombre, p.per_fecha_nac, p.per_sexo,
-    ep.per_nombre AS nombre_empleadom,
+    ep.per_nombre AS nombre_empleado,
     ep.per_rut    AS rut_empleado
 FROM hijo h
 JOIN persona p  ON h.per_id  = p.per_id

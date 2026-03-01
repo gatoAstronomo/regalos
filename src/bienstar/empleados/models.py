@@ -4,8 +4,9 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date
 
-from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
-from src.bienstar.core.validaciones import es_rut_valido, limpiar_rut
+from bienstar.core.fechas import edad_hoy
+from bienstar.core.result import Err, ErrorCodigo, Ok, Result
+from bienstar.core.rut import es_rut_valido, limpiar_rut
 
 SEXOS_VALIDOS: frozenset[str] = frozenset({"MASCULINO", "FEMENINO"})
 CONTRATOS_VALIDOS: frozenset[str] = frozenset({
@@ -15,10 +16,10 @@ CONTRATOS_VALIDOS: frozenset[str] = frozenset({
 
 
 @dataclass
-class NuevoEmpleadoCmd:
+class NuevoEmpleadoInput:
     """
     Comando validado para registrar un empleado.
-    No instanciar directamente — usar NuevoEmpleadoCmd.crear().
+    No instanciar directamente — usar NuevoEmpleadoInput.crear().
     Si este objeto existe, todos sus datos son válidos. Sin excepciones.
     """
     rut:           str
@@ -27,6 +28,7 @@ class NuevoEmpleadoCmd:
     sexo:          str
     tipo_contrato: str
     fecha_inicio:  str
+    salud:         str | None = None
     direccion:     str | None = None
     comuna:        str | None = None
 
@@ -43,6 +45,8 @@ class NuevoEmpleadoCmd:
             self.direccion = self.direccion.strip()
         if self.comuna:
             self.comuna = self.comuna.strip().upper()
+        if self.salud:
+            self.salud = self.salud.strip().upper()
 
     # ------------------------------------------------------------------
     # Factory público — única entrada válida desde fuera del módulo
@@ -56,14 +60,15 @@ class NuevoEmpleadoCmd:
         sexo:          str,
         tipo_contrato: str,
         fecha_inicio:  str,
+        salud:         str | None = None,
         direccion:     str | None = None,
         comuna:        str | None = None,
-    ) -> Result[NuevoEmpleadoCmd]:
+    ) -> Result[NuevoEmpleadoInput]:
         """
-        Construye un NuevoEmpleadoCmd validado.
+        Construye un NuevoEmpleadoInput validado.
 
         Retorna:
-            Ok[NuevoEmpleadoCmd]  — todos los datos son válidos
+            Ok[NuevoEmpleadoInput]  — todos los datos son válidos
             Err(CAMPO_REQUERIDO)  — campo obligatorio vacío
             Err(LONGITUD_INVALIDA)— campo supera el máximo permitido
             Err(RUT_INVALIDO)     — dígito verificador incorrecto
@@ -141,7 +146,7 @@ class NuevoEmpleadoCmd:
 
 
 @dataclass(frozen=True)
-class EmpleadoActivo:
+class EmpleadoActivoRead:
     """
     Proyección de v_empleados_activos.
     Usado en: tabla principal de empleados, búsquedas, selector de empleado
@@ -161,17 +166,15 @@ class EmpleadoActivo:
     fecha_inicio:   date
 
     # ------------------------------------------------------------------
-    # Campo calculado — no viene de la BD, se deriva en Python
-    # Separado para que sea explícito que es derivado, no almacenado
+    # Campos calculados — no vienen de la BD, se derivan en Python
+    # CONTEXTO DISPLAY: fecha de referencia = hoy (date.today())
+    # NO usar para evaluar elegibilidad de regalo (eso es edad_al_31dic)
+    # Ver core/fechas.py para la distinción entre ambos contextos.
     # ------------------------------------------------------------------
     @property
     def edad(self) -> int:
-        """Años cumplidos al día de hoy. RN-MVP-06: nunca almacenada."""
-        hoy = date.today()
-        años = hoy.year - self.fecha_nac.year
-        if (hoy.month, hoy.day) < (self.fecha_nac.month, self.fecha_nac.day):
-            años -= 1
-        return años
+        """CONTEXTO DISPLAY: años cumplidos al día de hoy. RN-MVP-06: nunca almacenada."""
+        return edad_hoy(self.fecha_nac)
 
     @property
     def nombre_salud_display(self) -> str:
@@ -182,7 +185,7 @@ class EmpleadoActivo:
     # Constructor desde sqlite3.Row — única entrada válida desde fuera
     # ------------------------------------------------------------------
     @classmethod
-    def desde_row(cls, row: sqlite3.Row) -> EmpleadoActivo:
+    def desde_row(cls, row: sqlite3.Row) -> EmpleadoActivoRead:
         return cls(
             rut           = row["per_rut"],
             nombre        = row["per_nombre"],
@@ -195,7 +198,7 @@ class EmpleadoActivo:
 
 
 @dataclass(frozen=True)
-class HijoElegible:
+class HijoElegibleRead:
     """
     Proyección de v_hijos_con_edad, filtrada por EDAD_MAX_REGALO.
     Usado en: tabla de elegibles navidad, generación de lista de regalos,
@@ -209,7 +212,7 @@ class HijoElegible:
     nombre:          str
     fecha_nac:       date
     sexo:            str      # 'MASCULINO' | 'FEMENINO'
-    edad_actual:     int      # calculado en la vista SQL, no almacenado
+    edad_en_año_regalo: int   # años que cumple EN el año del proceso, no hoy
     nombre_empleado: str      # desnormalizado desde persona del empleado
     rut_empleado:    str      # para cruzar con otros módulos si es necesario
 
@@ -219,20 +222,20 @@ class HijoElegible:
         return "F" if self.sexo == "FEMENINO" else "M"
 
     @classmethod
-    def desde_row(cls, row: sqlite3.Row) -> HijoElegible:
+    def desde_row(cls, row: sqlite3.Row) -> HijoElegibleRead:
         return cls(
             rut             = row["per_rut"],
             nombre          = row["per_nombre"],
             fecha_nac       = date.fromisoformat(row["per_fecha_nac"]),
             sexo            = row["per_sexo"],
-            edad_actual     = int(row["edad_actual"]),
+            edad_en_año_regalo = int(row["edad_en_año_regalo"]),
             nombre_empleado = row["nombre_empleado"],
             rut_empleado    = row["rut_empleado"],
         )
 
 
 @dataclass(frozen=True)
-class CargaVigente:
+class CargaVigenteRead:
     """
     Proyección de v_cargas_vigentes.
     Usado en: tabla de cargas por empleado, cálculo de asignación familiar,
@@ -289,7 +292,7 @@ class CargaVigente:
         return self.fecha_termino is None
 
     @classmethod
-    def desde_row(cls, row: sqlite3.Row) -> CargaVigente:
+    def desde_row(cls, row: sqlite3.Row) -> CargaVigenteRead:
         return cls(
             rut_carga          = row["rut_carga"],
             nombre_carga       = row["nombre_carga"],

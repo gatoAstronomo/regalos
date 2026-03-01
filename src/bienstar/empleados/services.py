@@ -2,31 +2,31 @@ from __future__ import annotations
 
 import sqlite3
 
-from src.bienstar.core.result import Err, ErrorCodigo, Ok, Result
-from src.bienstar.db.connection import get_connection
-from src.bienstar.empleados.models import (
-    EmpleadoActivo,
-    NuevoEmpleadoCmd,
+from bienstar.core.result import Err, ErrorCodigo, Ok, Result
+from bienstar.db.connection import get_connection
+from bienstar.empleados.models import (
+    EmpleadoActivoRead,
+    NuevoEmpleadoInput,
 )
 
-def registrar_empleado(cmd: NuevoEmpleadoCmd) -> Result[EmpleadoActivo]:
+def registrar_empleado(cmd: NuevoEmpleadoInput, conn: sqlite3.Connection) -> Result[EmpleadoActivoRead]:
     """
     UC-01: Persiste un empleado ya validado.
-    Precondición: cmd fue construido con NuevoEmpleadoCmd.crear()
-    Si este método recibe un NuevoEmpleadoCmd, los datos son válidos. Siempre.
+    Precondición: cmd fue construido con NuevoEmpleadoInput.crear()
+    Si este método recibe un NuevoEmpleadoInput, los datos son válidos. Siempre.
     """
     try:
-        with get_connection() as conn:
+        with conn:
             cur = conn.cursor()
             cur.execute(
                 """
                 INSERT INTO persona
                     (per_rut, per_nombre, per_fecha_nac, per_sexo,
-                     per_direccion, per_comuna)
-                VALUES (?, ?, ?, ?, ?, ?)
+                     per_direccion, per_comuna, per_salud)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (cmd.rut, cmd.nombre, cmd.fecha_nac, cmd.sexo,
-                 cmd.direccion, cmd.comuna),
+                 cmd.direccion, cmd.comuna, cmd.salud),
             )
             per_id: int = cur.lastrowid
 
@@ -49,9 +49,9 @@ def registrar_empleado(cmd: NuevoEmpleadoCmd) -> Result[EmpleadoActivo]:
     except sqlite3.Error as e:
         return Err(ErrorCodigo.ERROR_BD, f"Error de base de datos: {e}")
 
-    return Ok(EmpleadoActivo(
-        emp_id=emp_id, per_id=per_id,
+    return Ok(EmpleadoActivoRead(
         rut=cmd.rut, nombre=cmd.nombre,
         fecha_nac=cmd.fecha_nac, sexo=cmd.sexo,
         tipo_contrato=cmd.tipo_contrato, fecha_inicio=cmd.fecha_inicio,
+        salud=cmd.salud,
     ))

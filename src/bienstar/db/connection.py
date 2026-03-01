@@ -2,9 +2,9 @@
 
 import sqlite3
 from pathlib import Path
-from src.bienstar.core.validaciones import es_rut_valido_sqlite
-from src.bienstar.db.schema import Schema
-from src.bienstar import config  # ← config.py ya existe en tu estructura
+from bienstar.core.rut import es_rut_valido_sqlite
+from bienstar.db.schema import Schema
+from bienstar import config  # ← config.py ya existe en tu estructura
 
 
 def configurar_conexion(conn: sqlite3.Connection) -> sqlite3.Connection:

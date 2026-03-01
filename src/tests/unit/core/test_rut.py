@@ -12,8 +12,8 @@
 # =============================================================================
 
 import pytest
-from src.bienstar.core.result import ErrorCodigo, Ok, Err
-from src.bienstar.core.validaciones import es_rut_valido, limpiar_rut, _calcular_dv
+from bienstar.core.result import ErrorCodigo, Ok, Err
+from bienstar.core.rut import es_rut_valido, limpiar_rut, _calcular_dv
 
 
 # =============================================================================

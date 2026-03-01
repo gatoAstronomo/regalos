@@ -67,12 +67,12 @@ class TestBuscarUno:
         resultado = buscar_uno(
             db_con_empleados,
             "SELECT * FROM v_empleados_activos WHERE per_rut = ?",
-            ("12345678-5",),
+            ("123456785",),
             EmpleadoActivoRead.desde_row,
             "Empleado no encontrado",
         )
         assert resultado.ok == True
-        assert resultado.valor.rut == "12345678-5"
+        assert resultado.valor.rut == "123456785"
 
     def test_retorna_err_cuando_no_existe(self, db_con_empleados):
         resultado = buscar_uno(

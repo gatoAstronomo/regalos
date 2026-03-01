@@ -138,6 +138,89 @@ class NuevoEmpleadoInput:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# COMANDO: NuevoHijoInput
+# ─────────────────────────────────────────────────────────────────────────────
+
+@dataclass
+class NuevoHijoInput:
+    """
+    Comando validado para registrar un hijo (beneficio navideño).
+    No instanciar directamente — usar NuevoHijoInput.crear().
+    Si este objeto existe, todos sus datos son válidos. Sin excepciones.
+
+    Trazabilidad:
+        RF-MVP-03: hijo tiene RUT, nombre, fecha_nac y sexo
+        RN-MVP-01: RUT con dígito verificador válido
+        RN-MVP-06: edad NO se almacena; se calcula desde fecha_nac
+    """
+    rut:       str
+    nombre:    str
+    fecha_nac: str
+    sexo:      str
+
+    def __post_init__(self) -> None:
+        self.rut    = limpiar_rut(self.rut)          # normaliza a sin puntos ni guión
+        self.nombre = self.nombre.strip().upper()
+        self.sexo   = self.sexo.strip().upper()
+
+    @classmethod
+    def crear(
+        cls,
+        rut:       str,
+        nombre:    str,
+        fecha_nac: str,
+        sexo:      str,
+    ) -> "Result[NuevoHijoInput]":
+        """
+        Construye un NuevoHijoInput validado.
+
+        Retorna:
+            Ok[NuevoHijoInput]   — todos los datos son válidos
+            Err(CAMPO_REQUERIDO) — campo obligatorio vacío
+            Err(RUT_INVALIDO)    — dígito verificador incorrecto
+            Err(VALOR_INVALIDO)  — sexo fuera de dominio, fecha futura o hoy
+        """
+        # ── Campos requeridos ────────────────────────────────────────
+        campos = {
+            "rut":       rut,
+            "nombre":    nombre,
+            "fecha_nac": fecha_nac,
+            "sexo":      sexo,
+        }
+        for campo, valor in campos.items():
+            if not str(valor).strip():
+                return Err(ErrorCodigo.CAMPO_REQUERIDO,
+                           f"El campo '{campo}' es obligatorio")
+
+        # ── RUT (RN-MVP-01) ──────────────────────────────────────────
+        if not es_rut_valido(rut):
+            return Err(ErrorCodigo.RUT_INVALIDO,
+                       f"RUT inválido: {rut.strip()}")
+
+        # ── Sexo ─────────────────────────────────────────────────────
+        if sexo.strip().upper() not in SEXOS_VALIDOS:
+            return Err(ErrorCodigo.VALOR_INVALIDO,
+                       f"Sexo inválido: '{sexo}'. "
+                       f"Valores aceptados: {sorted(SEXOS_VALIDOS)}")
+
+        # ── Fecha de nacimiento ──────────────────────────────────────
+        try:
+            fecha_nac_date = date.fromisoformat(fecha_nac.strip())
+        except ValueError:
+            return Err(ErrorCodigo.VALOR_INVALIDO,
+                       f"Fecha de nacimiento inválida: '{fecha_nac}' "
+                       f"(use YYYY-MM-DD)")
+
+        # RF-MVP-01: debe ser ANTERIOR a hoy (no puede ser hoy ni futuro)
+        if fecha_nac_date >= date.today():
+            return Err(ErrorCodigo.VALOR_INVALIDO,
+                       "La fecha de nacimiento debe ser anterior a la fecha actual")
+
+        # ── Todo válido — construir el objeto ────────────────────────
+        return Ok(cls(rut=rut, nombre=nombre, fecha_nac=fecha_nac, sexo=sexo))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # READ MODELS
 # Representan filas que salen de la BD, ya validadas por constraints.
 # Son inmutables (frozen=True): nunca se modifican, se descartan y recrean.

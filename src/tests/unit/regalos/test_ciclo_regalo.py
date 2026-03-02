@@ -48,12 +48,14 @@ from bienstar.regalos.models import RegaloRead  # ← RED hasta crear regalos/mo
 # Año de proceso fijo para todos los tests de este archivo
 AÑO = 2026
 
-# hij_id=1 (PEDRO PÉREZ, nac 2012, emp activo)  → ELEGIBLE en AÑO=2026 (14 años al dic-31)
-# hij_id=2 (LUIS GÓMEZ,  nac 2013, emp INACTIVO)→ INELEGIBLE (RN-MVP-11)
-# hij_id=3 (CARLOS PÉREZ,nac 2005, emp activo)  → INELEGIBLE (21 años al dic-31)
-HIJO_ELEGIBLE    = 1
+# hij_id=1 (PEDRO PÉREZ,  nac 2012, emp activo)   → ELEGIBLE en AÑO=2026 (14 años al dic-31)
+# hij_id=2 (LUIS GÓMEZ,   nac 2013, emp INACTIVO)  → INELEGIBLE (RN-MVP-11)
+# hij_id=3 (CARLOS PÉREZ, nac 2005, emp activo)    → INELEGIBLE (21 años al dic-31)
+# hij_id=4 (SOFÍA PÉREZ,  nac 2011, emp activo)    → INELEGIBLE (15 años al dic-31) [fixture db_con_hijo_limite_edad]
+HIJO_ELEGIBLE     = 1
 HIJO_EMP_INACTIVO = 2
-HIJO_MAYOR_EDAD  = 3
+HIJO_MAYOR_EDAD   = 3
+HIJO_LIMITE_EDAD  = 4   # disponible solo en db_con_hijo_limite_edad
 
 
 # ===========================================================================
@@ -120,19 +122,19 @@ class TestPlanificarRegalo:
         assert not resultado.ok
         assert resultado.codigo == ErrorCodigo.VALOR_INVALIDO
 
-    def test_hijo_que_cumple_15_en_año_no_es_elegible(self, db_con_hijos):
+    def test_hijo_que_cumple_15_en_año_no_es_elegible(self, db_con_hijo_limite_edad):
         """
-        RF-MVP-04: 'Si un hijo cumple 15 años en cualquier momento
-        del año en curso, NO es elegible ese año.'
-        Escenario: hijo nace el 2-jan del año en que cumple 15.
-        Para AÑO=2026, hijo nacido en 2011 tendrá 15 al 31-dic-2026.
+        RF-MVP-04 (CASO BORDE CRÍTICO): hijo que cumple 15 años en cualquier
+        momento del año de proceso NO es elegible ese año.
+        SOFÍA PÉREZ nació 2011-06-01 → cumple 15 al 31-dic-2026 → NO elegible.
+        Esto evita el beneficio indebido en el último año de la ventana etaria.
         """
-        # Registrar hijo nacido en 2011 (tendrá 15 al 31-dic-2026)
-        # Necesitamos un hij_id extra — usar un INSERT directo en el fixture
-        pytest.skip(
-            "Requiere fixture con hijo nacido en 2011. "
-            "Implementar cuando se agregue fixture db_con_hijo_limite_edad"
+        resultado = planificar_regalo(HIJO_LIMITE_EDAD, AÑO, db_con_hijo_limite_edad)
+        assert not resultado.ok, (
+            "RF-MVP-04: hijo que cumple 15 en el año de proceso NO debe ser elegible. "
+            f"SOFÍA PÉREZ nació en 2011 → tiene 15 años al 31-dic-{AÑO}."
         )
+        assert resultado.codigo == ErrorCodigo.VALOR_INVALIDO
 
     def test_hijo_que_cumple_exactamente_14_el_31_dic_es_elegible(self, db_con_hijos):
         """
@@ -167,24 +169,24 @@ class TestPlanificarRegalo:
 
 class TestRegistrarCompra:
 
-    @pytest.fixture(autouse=True)
-    def _regalo_planificado(self, db_con_hijos):
-        """Fixture que pre-crea el regalo planificado antes de cada test."""
+    @pytest.fixture
+    def db(self, db_con_hijos):
+        """BD con regalo ya planificado, lista para registrar compra."""
         planificar_regalo(HIJO_ELEGIBLE, AÑO, db_con_hijos)
-        self.db = db_con_hijos
+        return db_con_hijos
 
-    def test_registrar_compra_exitosa(self):
+    def test_registrar_compra_exitosa(self, db):
         """Camino feliz: descripción, monto y fecha de compra completados."""
         resultado = registrar_compra(
             HIJO_ELEGIBLE, AÑO,
             descripcion="BICICLETA - CASCO - RODILLERAS",
             monto=35000,
             fecha_compra="2026-11-15",
-            conn=self.db,
+            conn=db,
         )
         assert resultado.ok
 
-    def test_descripcion_texto_libre_sin_validacion(self):
+    def test_descripcion_texto_libre_sin_validacion(self, db):
         """
         RN-MVP-08: descripción sin validación de formato.
         Permite múltiples artículos separados por guion, tildes, mayúsculas, etc.
@@ -194,11 +196,11 @@ class TestRegistrarCompra:
             descripcion="Set LEGO 750 piezas - Libro de Cuentos Ilustrado - Mochila",
             monto=50000,
             fecha_compra="2026-11-20",
-            conn=self.db,
+            conn=db,
         )
         assert resultado.ok
 
-    def test_monto_null_permitido(self):
+    def test_monto_null_permitido(self, db):
         """
         RN-MVP-09: monto puede registrarse en momento distinto.
         El operador puede registrar la descripción y la fecha sin el monto.
@@ -208,11 +210,11 @@ class TestRegistrarCompra:
             descripcion="JUGUETE EDUCATIVO",
             monto=None,
             fecha_compra="2026-11-10",
-            conn=self.db,
+            conn=db,
         )
         assert resultado.ok
 
-    def test_monto_negativo_rechazado(self):
+    def test_monto_negativo_rechazado(self, db):
         """
         RNF-MVP-03: integridad de datos.
         Un monto negativo es imposible en pesos chilenos (beneficio municipal).
@@ -223,12 +225,12 @@ class TestRegistrarCompra:
             descripcion="JUGUETE",
             monto=-1,
             fecha_compra="2026-11-10",
-            conn=self.db,
+            conn=db,
         )
         assert not resultado.ok
         assert resultado.codigo == ErrorCodigo.VALOR_INVALIDO
 
-    def test_fecha_compra_posterior_a_entrega_rechazada(self):
+    def test_fecha_compra_posterior_a_entrega_rechazada(self, db):
         """
         RNF-MVP-03: coherencia de fechas.
         Si ya existe una fecha_entrega, fecha_compra no puede ser posterior.
@@ -239,7 +241,7 @@ class TestRegistrarCompra:
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-12-15",
             firma_recibida=True,
-            conn=self.db,
+            conn=db,
         )
         # Intentar registrar compra con fecha posterior a la entrega
         resultado = registrar_compra(
@@ -247,19 +249,19 @@ class TestRegistrarCompra:
             descripcion="JUGUETE",
             monto=30000,
             fecha_compra="2026-12-20",   # ← posterior a entrega 15-dic
-            conn=self.db,
+            conn=db,
         )
         assert not resultado.ok
         assert resultado.codigo == ErrorCodigo.VALOR_INVALIDO
 
-    def test_regalo_inexistente_retorna_err(self):
+    def test_regalo_inexistente_retorna_err(self, db):
         """El servicio debe manejar grácilmente un hij_id/año sin regalo previo."""
         resultado = registrar_compra(
             99999, AÑO,
             descripcion="X",
             monto=1000,
             fecha_compra="2026-11-01",
-            conn=self.db,
+            conn=db,
         )
         assert not resultado.ok
         assert resultado.codigo == ErrorCodigo.NO_ENCONTRADO
@@ -271,9 +273,9 @@ class TestRegistrarCompra:
 
 class TestRegistrarEntrega:
 
-    @pytest.fixture(autouse=True)
-    def _regalo_con_compra(self, db_con_hijos):
-        """Fixture que pre-crea el regalo en estado Comprado antes de cada test."""
+    @pytest.fixture
+    def db(self, db_con_hijos):
+        """BD con regalo en estado Comprado, lista para registrar entrega."""
         planificar_regalo(HIJO_ELEGIBLE, AÑO, db_con_hijos)
         registrar_compra(
             HIJO_ELEGIBLE, AÑO,
@@ -282,32 +284,32 @@ class TestRegistrarEntrega:
             fecha_compra="2026-11-15",
             conn=db_con_hijos,
         )
-        self.db = db_con_hijos
+        return db_con_hijos
 
-    def test_registrar_entrega_exitosa(self):
+    def test_registrar_entrega_exitosa(self, db):
         resultado = registrar_entrega(
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-12-20",
             firma_recibida=True,
-            conn=self.db,
+            conn=db,
         )
         assert resultado.ok
 
-    def test_entregado_queda_en_true(self):
+    def test_entregado_queda_en_true(self, db):
         """RF-MVP-05: estado = Entregado → entregado=TRUE."""
         registrar_entrega(
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-12-20",
             firma_recibida=False,
-            conn=self.db,
+            conn=db,
         )
-        row = self.db.execute(
+        row = db.execute(
             "SELECT reg_entregado FROM regalo WHERE hij_id=? AND reg_año=?",
             (HIJO_ELEGIBLE, AÑO),
         ).fetchone()
         assert row["reg_entregado"] == 1
 
-    def test_firma_recibida_se_registra_correctamente(self):
+    def test_firma_recibida_se_registra_correctamente(self, db):
         """
         RN-MVP-10 (CRÍTICO — sistema gubernamental):
         La firma del empleado es el comprobante legal de la entrega.
@@ -317,9 +319,9 @@ class TestRegistrarEntrega:
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-12-20",
             firma_recibida=True,
-            conn=self.db,
+            conn=db,
         )
-        row = self.db.execute(
+        row = db.execute(
             "SELECT reg_firma_recibida FROM regalo WHERE hij_id=? AND reg_año=?",
             (HIJO_ELEGIBLE, AÑO),
         ).fetchone()
@@ -328,7 +330,7 @@ class TestRegistrarEntrega:
             "Es el comprobante legal de la entrega del beneficio municipal."
         )
 
-    def test_sin_firma_se_registra_correctamente(self):
+    def test_sin_firma_se_registra_correctamente(self, db):
         """
         RN-MVP-10: firma_recibida=False también se registra (entrega sin firma aún).
         El sistema no exige la firma para registrar la entrega, pero la rastrea.
@@ -337,15 +339,15 @@ class TestRegistrarEntrega:
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-12-20",
             firma_recibida=False,
-            conn=self.db,
+            conn=db,
         )
-        row = self.db.execute(
+        row = db.execute(
             "SELECT reg_firma_recibida FROM regalo WHERE hij_id=? AND reg_año=?",
             (HIJO_ELEGIBLE, AÑO),
         ).fetchone()
         assert row["reg_firma_recibida"] == 0
 
-    def test_fecha_entrega_anterior_a_compra_rechazada(self):
+    def test_fecha_entrega_anterior_a_compra_rechazada(self, db):
         """
         RNF-MVP-03 (CRÍTICO): coherencia temporal del beneficio.
         No puede haberse entregado antes de comprarse.
@@ -356,12 +358,12 @@ class TestRegistrarEntrega:
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-11-10",   # ← anterior a la compra del 15-nov
             firma_recibida=False,
-            conn=self.db,
+            conn=db,
         )
         assert not resultado.ok
         assert resultado.codigo == ErrorCodigo.VALOR_INVALIDO
 
-    def test_fecha_entrega_igual_a_compra_es_valida(self):
+    def test_fecha_entrega_igual_a_compra_es_valida(self, db):
         """
         RNF-MVP-03 (caso borde): compra y entrega el mismo día es válido.
         La regla es fecha_entrega ≥ fecha_compra (no estrictamente mayor).
@@ -370,16 +372,16 @@ class TestRegistrarEntrega:
             HIJO_ELEGIBLE, AÑO,
             fecha_entrega="2026-11-15",   # ← igual a fecha_compra del fixture
             firma_recibida=False,
-            conn=self.db,
+            conn=db,
         )
         assert resultado.ok
 
-    def test_regalo_inexistente_retorna_err(self):
+    def test_regalo_inexistente_retorna_err(self, db):
         resultado = registrar_entrega(
             99999, AÑO,
             fecha_entrega="2026-12-20",
             firma_recibida=False,
-            conn=self.db,
+            conn=db,
         )
         assert not resultado.ok
         assert resultado.codigo == ErrorCodigo.NO_ENCONTRADO

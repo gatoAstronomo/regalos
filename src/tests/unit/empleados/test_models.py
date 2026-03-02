@@ -12,6 +12,7 @@ from bienstar.core.result import Err, ErrorCodigo
 # ─────────────────────────────────────────────────────────────────────────────
 
 EMPLEADO_ROW_BASE = {
+    "emp_id":           1,
     "per_rut":         "11111111-1",
     "per_nombre":       "JUAN PÉREZ",
     "per_fecha_nac":    "1975-03-20",

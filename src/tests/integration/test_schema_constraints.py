@@ -21,6 +21,7 @@
 # =============================================================================
 import sqlite3
 import pytest
+from tests._catalogo_ruts import SCHEMA
 
 
 # ---------------------------------------------------------------------------
@@ -30,7 +31,7 @@ import pytest
 def insertar_persona(db: sqlite3.Connection, **kwargs) -> int:
     """Inserta una persona válida, retorna per_id. Campos sobreescribibles."""
     defaults = {
-        "per_rut":       "12345678K",
+        "per_rut":       SCHEMA[0],
         "per_nombre":    "PERSONA BASE",
         "per_fecha_nac": "1990-01-01",
         "per_sexo":      "MASCULINO",
@@ -64,7 +65,7 @@ def insertar_empleado(db: sqlite3.Connection, per_id: int, **kwargs) -> int:
 
 def insertar_hijo(db: sqlite3.Connection, emp_id: int, **kwargs) -> int:
     """Inserta un hijo: primero crea su persona, luego la fila en hijo."""
-    rut = kwargs.pop("per_rut", "99887766K")
+    rut = kwargs.pop("per_rut", SCHEMA[2])
     per_id = insertar_persona(db, per_rut=rut, **kwargs)
     cur = db.execute(
         "INSERT INTO hijo (emp_id, per_id) VALUES (?, ?)", (emp_id, per_id)
@@ -81,9 +82,19 @@ class TestConstraintsPersona:
 
     def test_rut_unico(self, db):
         """per_rut tiene UNIQUE — dos personas con mismo RUT es imposible en BD."""
-        insertar_persona(db, per_rut="11111111K")
+        insertar_persona(db, per_rut=SCHEMA[1])
         with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
-            insertar_persona(db, per_rut="11111111K")
+            insertar_persona(db, per_rut=SCHEMA[1])
+
+    def test_rut_invalido_rechazado_por_bd(self, db):
+        """
+        chk_rut_valido CHECK — DV incorrecto rechazado directamente en la BD.
+        Garantiza integridad incluso si el código accede sin pasar por servicios
+        (scripts de migración, imports directos, consola sqlite3).
+        El RUT '123456780' tiene cuerpo '12345678' con DV correcto '5', no '0'.
+        """
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            insertar_persona(db, per_rut="123456780")
 
     def test_rut_not_null(self, db):
         """per_rut NOT NULL — un registro sin RUT es imposible en BD."""
@@ -216,7 +227,7 @@ class TestConstraintsHijo:
 
     def test_hijo_unico_por_persona(self, db, empleado_base):
         """per_id UNIQUE en hijo — una persona no puede ser hijo de dos empleados."""
-        per_id_hijo = insertar_persona(db, per_rut="HIJO000001")
+        per_id_hijo = insertar_persona(db, per_rut=SCHEMA[3])
         db.execute(
             "INSERT INTO hijo (emp_id, per_id) VALUES (?,?)", (empleado_base, per_id_hijo)
         )
@@ -228,7 +239,7 @@ class TestConstraintsHijo:
 
     def test_fk_empleado_inexistente(self, db):
         """FK emp_id → empleado — hijo sin empleado base es imposible."""
-        per_id = insertar_persona(db, per_rut="HIJO000002")
+        per_id = insertar_persona(db, per_rut=SCHEMA[4])
         with pytest.raises(sqlite3.IntegrityError):
             db.execute(
                 "INSERT INTO hijo (emp_id, per_id) VALUES (?,?)", (99999, per_id)
@@ -236,9 +247,40 @@ class TestConstraintsHijo:
 
     def test_no_eliminar_empleado_con_hijo(self, db, empleado_base):
         """ON DELETE RESTRICT — no se puede borrar empleado que tiene hijos."""
-        insertar_hijo(db, empleado_base, per_rut="HIJO000003")
+        insertar_hijo(db, empleado_base, per_rut=SCHEMA[5])
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("DELETE FROM empleado WHERE emp_id=?", (empleado_base,))
+
+    def test_hij_activo_default_es_1(self, db, empleado_base):
+        """
+        DEFAULT 1 en hij_activo: insertar hijo sin especificar hij_activo
+        debe dejar el campo en 1. Garantiza compatibilidad con código existente
+        que no conoce el campo (migraciones, scripts de carga, tests legados).
+        """
+        per_id = insertar_persona(db, per_rut=SCHEMA[7])
+        cur = db.execute(
+            "INSERT INTO hijo (emp_id, per_id) VALUES (?, ?)", (empleado_base, per_id)
+        )
+        db.commit()
+        activo = db.execute(
+            "SELECT hij_activo FROM hijo WHERE hij_id=?", (cur.lastrowid,)
+        ).fetchone()[0]
+        assert activo == 1, (
+            "hij_activo debe ser 1 por defecto sin necesidad de especificarlo. "
+            "Si falla, inserciones legadas dejarán hijos invisibles en la vista."
+        )
+
+    def test_hij_activo_not_null(self, db, empleado_base):
+        """
+        NOT NULL en hij_activo: un NULL explícito debe rechazarse.
+        Evita estados indefinidos en la lógica de elegibilidad.
+        """
+        per_id = insertar_persona(db, per_rut=SCHEMA[8])
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(
+                "INSERT INTO hijo (emp_id, per_id, hij_activo) VALUES (?, ?, NULL)",
+                (empleado_base, per_id),
+            )
 
 
 # ============================================================================
@@ -252,7 +294,7 @@ class TestConstraintsRegalo:
         """Retorna hij_id de un hijo válido con su empleado base."""
         per_id = insertar_persona(db)
         emp_id = insertar_empleado(db, per_id)
-        hij_id = insertar_hijo(db, emp_id, per_rut="HIJO000004")
+        hij_id = insertar_hijo(db, emp_id, per_rut=SCHEMA[6])
         return hij_id
 
     def test_un_regalo_por_hijo_por_año(self, db, hijo_base):

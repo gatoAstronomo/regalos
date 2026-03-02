@@ -2,9 +2,13 @@
 # db/schema.py — DDL del schema MVP
 #
 # DECISIONES DE DISEÑO DOCUMENTADAS:
-#   - validar_rut NO está en CONSTRAINT CHECK porque SQLite no soporta
-#     funciones custom en CHECK estático. La validación vive en connection.py
-#     (create_function) y en la capa de servicio antes del INSERT. (RN-MVP-01)
+#   - validar_rut SÍ está como CONSTRAINT CHECK usando la UDF es_rut_valido()
+#     registrada en connection.py mediante create_function(). SQLite no permite
+#     funciones custom en CHECK estático puro, pero sí llama funciones ya
+#     registradas en la conexión. Toda conexión (producción y tests) pasa por
+#     configurar_conexion() que registra la UDF, por lo que el CHECK funciona
+#     de forma transparente. Esto cierra la brecha entre validación en app y BD.
+#     (RN-MVP-01)
 #   - v_hijos_con_edad NO filtra por edad. El filtro de elegibilidad se aplica
 #     en la capa de servicio leyendo config.EDAD_MAX_REGALO. (RN-MVP-05)
 #     Renombrada desde v_hijos_elegibles para reflejar su función real.
@@ -62,18 +66,21 @@ CREATE TABLE IF NOT EXISTS persona (
     per_comuna      VARCHAR(60)  NULL,
     CONSTRAINT chk_fecha_nac_valid CHECK (
         per_fecha_nac IS DATE(per_fecha_nac, '+0 days')
+    ),
+    CONSTRAINT chk_rut_valido CHECK (
+        es_rut_valido(per_rut) = 1              -- UDF registrada en configurar_conexion()
     )
 );
 
 -- Triggers fecha nacimiento (sin cambios)
-CREATE TRIGGER trg_persona_fecha_nac_futura
+CREATE TRIGGER IF NOT EXISTS trg_persona_fecha_nac_futura
 BEFORE INSERT ON persona FOR EACH ROW
 BEGIN
     SELECT RAISE(ABORT, 'La fecha de nacimiento no puede ser futura')
     WHERE NEW.per_fecha_nac > DATE('now');
 END;
 
-CREATE TRIGGER trg_persona_fecha_nac_futura_update
+CREATE TRIGGER IF NOT EXISTS trg_persona_fecha_nac_futura_update
 BEFORE UPDATE ON persona FOR EACH ROW
 BEGIN
     SELECT RAISE(ABORT, 'La fecha de nacimiento no puede ser futura')
@@ -94,12 +101,18 @@ CREATE TABLE IF NOT EXISTS empleado (
         CHECK (emp_fecha_baja IS NULL OR emp_fecha_baja >= emp_fecha_inicio)
 );
 
--- tabla hijo: sin cambios. Modela exclusivamente el beneficio navideño.
+-- tabla hijo: modela exclusivamente el beneficio navideño.
 -- Una persona puede ser hijo (navidad) Y carga familiar (asignación) sin conflicto.
+--
+-- DECISIÓN: hij_activo para soft delete de hijos (UC-04c).
+--   Permite archivar un hijo ingresado por error sin eliminar el registro.
+--   Solo permitido si no tiene regalos entregados/firmados.
+--   v_hijos_con_edad filtra hij_activo=1 para que archived no genere elegibilidad.
 CREATE TABLE IF NOT EXISTS hijo (
-    hij_id  INTEGER PRIMARY KEY AUTOINCREMENT,
-    emp_id  INTEGER NOT NULL,
-    per_id  INTEGER NOT NULL UNIQUE,
+    hij_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    emp_id     INTEGER NOT NULL,
+    per_id     INTEGER NOT NULL UNIQUE,
+    hij_activo BOOLEAN DEFAULT 1 NOT NULL,  -- UC-04c: soft delete de hijo
     FOREIGN KEY (emp_id) REFERENCES empleado(emp_id) ON DELETE RESTRICT,
     FOREIGN KEY (per_id) REFERENCES persona(per_id)  ON DELETE RESTRICT
 );
@@ -219,7 +232,8 @@ FROM hijo h
 JOIN persona p  ON h.per_id  = p.per_id
 JOIN empleado e ON h.emp_id  = e.emp_id
 JOIN persona ep ON e.per_id  = ep.per_id
-WHERE e.emp_activo = 1;
+WHERE e.emp_activo = 1
+  AND h.hij_activo  = 1;  -- UC-04c: hijos archivados no generan elegibilidad
 
 -- Vista nueva: cargas familiares vigentes
 CREATE VIEW IF NOT EXISTS v_cargas_vigentes AS

@@ -170,7 +170,7 @@ class TestSQLitePortabilidad:
 
         # Abrir destino
         conn2 = sqlite3.connect(db_destino)
-        cursor = conn2.execute("SELECT nombre FROM empleados WHERE id = 1")
+        cursor = conn2.execute("SELECT nombre from empleados WHERE id = 1")
         nombre = cursor.fetchone()[0]
         conn2.close()
 

@@ -65,6 +65,29 @@ def db_con_hijos(db_con_empleados):
 
 
 @pytest.fixture
+def db_con_hijo_limite_edad(db_con_hijos):
+    """
+    Extiende db_con_hijos con un hijo que cumple exactamente 15 años
+    en el año de proceso (2026), para testear el límite de elegibilidad.
+
+    Hijo adicional:
+        666000001 → Sofía Pérez, nac 2011-06-01, hijo de Juan (emp activo)
+                    → cumple 15 al 31-dic-2026 → NO elegible (RF-MVP-04)
+    """
+    db_con_hijos.executescript("""
+        INSERT INTO persona (
+            per_id, per_rut, per_nombre, per_fecha_nac,
+            per_sexo, per_salud, per_direccion, per_comuna
+        ) VALUES
+            (6, '666000005', 'SOFÍA PÉREZ', '2011-06-01', 'FEMENINO', NULL, NULL, NULL);
+
+        INSERT INTO hijo (hij_id, emp_id, per_id) VALUES
+            (4, 1, 6);
+    """)
+    yield db_con_hijos
+
+
+@pytest.fixture
 def db_con_cargas(db_con_empleados):
     """
     Agrega cargas familiares sobre la capa de empleados.

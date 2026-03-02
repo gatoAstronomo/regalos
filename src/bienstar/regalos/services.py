@@ -149,6 +149,7 @@ def planificar_regalo(
             JOIN persona  p ON h.per_id = p.per_id
             JOIN empleado e ON h.emp_id = e.emp_id
             WHERE h.hij_id = ?
+              AND h.hij_activo = 1
             """,
             (hij_id,),
         ).fetchone()
@@ -317,3 +318,50 @@ def registrar_entrega(
         return Err(ErrorCodigo.ERROR_BD, f"Error de base de datos: {e}")
 
     return Ok(RegaloRead.desde_row(_obtener_regalo(conn, hij_id, año)))
+
+
+# ---------------------------------------------------------------------------
+# UC-06 / UC-10: vista combinada hijos elegibles + estado regalo
+# ---------------------------------------------------------------------------
+
+def obtener_vista_regalos_año(
+    conn: sqlite3.Connection,
+    año:  int,
+) -> list[sqlite3.Row]:
+    """
+    Retorna todos los hijos elegibles para *año* con los datos de su regalo,
+    si existe. Si el hijo no tiene regalo planificado, los campos reg_* son NULL.
+
+    Campos por fila:
+        hij_id, per_rut, per_nombre, per_fecha_nac, per_sexo,
+        nombre_empleado, rut_empleado, edad_en_año_regalo,
+        reg_año, reg_descripcion, reg_monto, reg_fecha_compra,
+        reg_entregado, reg_fecha_entrega, reg_firma_recibida
+
+    Ordenada por nombre_empleado, per_nombre.
+    """
+    return conn.execute(
+        """
+        SELECT
+            v.hij_id,
+            v.per_rut,
+            v.per_nombre,
+            v.per_fecha_nac,
+            v.per_sexo,
+            v.nombre_empleado,
+            v.rut_empleado,
+            (? - CAST(strftime('%Y', v.per_fecha_nac) AS INTEGER)) AS edad_en_año_regalo,
+            r.reg_año,
+            r.reg_descripcion,
+            r.reg_monto,
+            r.reg_fecha_compra,
+            r.reg_entregado,
+            r.reg_fecha_entrega,
+            r.reg_firma_recibida
+        FROM v_hijos_con_edad v
+        LEFT JOIN regalo r ON v.hij_id = r.hij_id AND r.reg_año = ?
+        WHERE (? - CAST(strftime('%Y', v.per_fecha_nac) AS INTEGER)) <= ?
+        ORDER BY v.nombre_empleado, v.per_nombre
+        """,
+        (año, año, año, config.EDAD_MAX_REGALO),
+    ).fetchall()

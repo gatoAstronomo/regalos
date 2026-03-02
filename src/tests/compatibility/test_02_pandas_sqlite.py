@@ -14,7 +14,7 @@ class TestPandasLecturaSQLite:
     def test_read_sql_basico(self, db_file):
         """read_sql_query debe retornar un DataFrame correctamente tipado."""
         conn = sqlite3.connect(db_file)
-        df = pd.read_sql_query("SELECT * FROM empleados", conn)
+        df = pd.read_sql_query("SELECT * from empleados", conn)
         conn.close()
 
         assert isinstance(df, pd.DataFrame)
@@ -25,7 +25,7 @@ class TestPandasLecturaSQLite:
     def test_columnas_correctas(self, db_file):
         """El DataFrame debe contener todas las columnas del schema."""
         conn = sqlite3.connect(db_file)
-        df = pd.read_sql_query("SELECT * FROM empleados", conn)
+        df = pd.read_sql_query("SELECT * from empleados", conn)
         conn.close()
 
         columnas_esperadas = {
@@ -37,7 +37,7 @@ class TestPandasLecturaSQLite:
     def test_null_valores_como_nan(self, db_file):
         """SQLite NULL debe leerse como NaN en pandas (no como string 'None')."""
         conn = sqlite3.connect(db_file)
-        df = pd.read_sql_query("SELECT * FROM empleados", conn)
+        df = pd.read_sql_query("SELECT * from empleados", conn)
         conn.close()
 
         # Valentina Torres tiene apellido_m = NULL
@@ -89,7 +89,7 @@ class TestPandasLecturaSQLite:
         conn = sqlite3.connect(db_file)
         # pandas read_sql_query soporta params como lista
         df = pd.read_sql_query(
-            "SELECT * FROM empleados WHERE departamento = ?",
+            "SELECT * from empleados WHERE departamento = ?",
             conn,
             params=["Finanzas"]
         )
@@ -101,7 +101,7 @@ class TestPandasLecturaSQLite:
     def test_encoding_caracteres_especiales(self, db_file):
         """Nombres con tildes y ñ deben leerse correctamente (UTF-8)."""
         conn = sqlite3.connect(db_file)
-        df = pd.read_sql_query("SELECT nombre FROM empleados", conn)
+        df = pd.read_sql_query("SELECT nombre from empleados", conn)
         conn.close()
 
         nombres = df["nombre"].tolist()
@@ -111,7 +111,7 @@ class TestPandasLecturaSQLite:
     def test_fecha_como_string(self, db_file):
         """SQLite almacena fechas como TEXT; pandas las lee como string por defecto."""
         conn = sqlite3.connect(db_file)
-        df = pd.read_sql_query("SELECT fecha_ingreso FROM empleados", conn)
+        df = pd.read_sql_query("SELECT fecha_ingreso from empleados", conn)
         conn.close()
 
         # Las fechas son strings ISO 8601 (YYYY-MM-DD)

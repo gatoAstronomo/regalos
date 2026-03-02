@@ -34,9 +34,25 @@ class Ok(Generic[T]):
 
 @dataclass(frozen=True)
 class Err:
-    """Resultado fallido. mensaje está listo para mostrarse en la UI."""
+    """
+    Resultado fallido.
+
+    Atributos:
+        codigo  — código de error para lógica condicional en código
+        mensaje — texto listo para mostrar a la operadora (en español)
+        campo   — nombre del campo que causó el error, p.ej. 'rut', 'nombre'.
+                  Permite a la UI resaltar el widget exacto sin parsear `mensaje`.
+                  None → error general no asociado a un campo específico.
+
+    Dos capas de uso:
+        Capa 1 (UI, tiempo real): el widget llama validar_<campo>() al perder
+            el foco → recibe Err con campo establecido → resalta ese input.
+        Capa 2 (submit/service): .crear() valida todo y retorna el primer error
+            → la UI usa .campo para saber dónde colocar el foco de error.
+    """
     codigo:  ErrorCodigo
     mensaje: str
+    campo:   str | None = None   # nombre del campo en el formulario, para la UI
 
     @property
     def ok(self) -> bool:

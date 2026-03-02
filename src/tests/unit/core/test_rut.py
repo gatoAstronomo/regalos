@@ -1,7 +1,7 @@
 # =============================================================================
-# tests/unit/test_validaciones.py — RN-MVP-01
+# tests/unit/core/test_rut.py — RN-MVP-01
 #
-# Tests para core/validaciones.py.
+# Tests para core/rut.py.
 # Cada clase testea una funcion. Dentro: 1 caso normal + casos borde.
 #
 # Con patron Result los tests verifican:

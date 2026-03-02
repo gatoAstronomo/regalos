@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 from bienstar.core.result import Ok, Err, ErrorCodigo, buscar_uno, listar_todos
 from bienstar.empleados.models import EmpleadoActivoRead
 
@@ -78,13 +79,13 @@ class TestBuscarUno:
         resultado = buscar_uno(
             db_con_empleados,
             "SELECT * FROM v_empleados_activos WHERE per_rut = ?",
-            ("00000000-0",),
+            ("000000009",),
             EmpleadoActivoRead.desde_row,
-            "Empleado 00000000-0 no encontrado",
+            "Empleado 000000009 no encontrado",
         )
         assert not resultado
         assert resultado.codigo == ErrorCodigo.NO_ENCONTRADO
-        assert "00000000-0" in resultado.mensaje
+        assert "000000009" in resultado.mensaje
 
     def test_retorna_err_bd_ante_sql_invalido(self, db_con_empleados):
         resultado = buscar_uno(
@@ -119,3 +120,17 @@ class TestListarTodos:
             EmpleadoActivoRead.desde_row,
         )
         assert empleados == []
+
+    def test_propaga_excepcion_bd_ante_sql_invalido(self, db_con_empleados):
+        """
+        Comportamiento documentado: listar_todos NO silencia errores de BD.
+        Una tabla inexistente propaga sqlite3.OperationalError para que
+        el llamador lo maneje. A diferencia de buscar_uno, NO devuelve Err.
+        """
+        with pytest.raises(sqlite3.OperationalError):
+            listar_todos(
+                db_con_empleados,
+                "SELECT * FROM tabla_inexistente",
+                (),
+                EmpleadoActivoRead.desde_row,
+            )

@@ -35,7 +35,27 @@ def apply_schema(conn: sqlite3.Connection) -> sqlite3.Connection:
     schema = Schema(name="bienestar_mvp", version=1)
     with conn:
         conn.executescript(schema.create_schema)
+        _apply_migrations(conn)
     return conn
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    """
+    Migraciones incrementales para bases de datos existentes.
+    Cada ALTER TABLE verifica si la columna ya existe antes de añadirla,
+    por lo que es seguro llamar múltiples veces (idempotente).
+    """
+    # Migración: hij_activo (soft delete de hijos, UC-04c)
+    cols_hijo = {row[1] for row in conn.execute("PRAGMA table_info(hijo)")}
+    if "hij_activo" not in cols_hijo:
+        conn.execute(
+            "ALTER TABLE hijo ADD COLUMN hij_activo BOOLEAN DEFAULT 1 NOT NULL"
+        )
+
+    # Migración: per_salud en persona
+    cols_persona = {row[1] for row in conn.execute("PRAGMA table_info(persona)")}
+    if "per_salud" not in cols_persona:
+        conn.execute("ALTER TABLE persona ADD COLUMN per_salud TEXT NULL")
 
 
 def initialize_db(db_path: Path | None = None) -> None:

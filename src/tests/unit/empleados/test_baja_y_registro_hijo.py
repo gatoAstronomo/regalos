@@ -1,8 +1,7 @@
 # =============================================================================
 # tests/unit/empleados/test_baja_y_registro_hijo.py
 #
-# TDD — FASE RED: Tests escritos ANTES de la implementación.
-# Fallarán hasta que existan en empleados/services.py:
+# Tests para:
 #   - registrar_hijo(cmd, emp_id, conn)
 #   - dar_de_baja_empleado(emp_id, fecha_baja, conn)
 #
@@ -27,8 +26,8 @@ import sqlite3
 from datetime import date
 
 from bienstar.core.result import ErrorCodigo
-from bienstar.empleados.models import NuevoHijoInput       # ← RED hasta crear
-from bienstar.empleados.services import (                  # ← RED hasta crear
+from bienstar.empleados.models import NuevoHijoInput
+from bienstar.empleados.services import (
     registrar_hijo,
     dar_de_baja_empleado,
 )

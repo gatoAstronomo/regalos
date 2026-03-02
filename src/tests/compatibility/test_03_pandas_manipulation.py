@@ -13,7 +13,7 @@ from datetime import date
 @pytest.fixture
 def df_empleados(db_file):
     with sqlite3.connect(db_file) as conn:
-        return pd.read_sql_query("SELECT * FROM empleados", conn)
+        return pd.read_sql_query("SELECT * from empleados", conn)
 
 
 @pytest.fixture

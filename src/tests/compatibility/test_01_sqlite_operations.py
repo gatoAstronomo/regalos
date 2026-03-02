@@ -11,13 +11,13 @@ class TestSQLiteBasico:
     """Operaciones fundamentales SELECT, INSERT, UPDATE, DELETE."""
 
     def test_select_todos_empleados(self, db_memory):
-        cursor = db_memory.execute("SELECT COUNT(*) FROM empleados")
+        cursor = db_memory.execute("SELECT COUNT(*) from empleados")
         count = cursor.fetchone()[0]
         assert count == 5, f"Esperaba 5 empleados, encontré {count}"
 
     def test_select_empleados_activos(self, db_memory):
         cursor = db_memory.execute(
-            "SELECT COUNT(*) FROM empleados WHERE activo = 1"
+            "SELECT COUNT(*) from empleados WHERE activo = 1"
         )
         count = cursor.fetchone()[0]
         assert count == 4, "Deben haber 4 empleados activos"
@@ -29,7 +29,7 @@ class TestSQLiteBasico:
             VALUES ('44444444-4', 'Roberto', 'Fuentes', 'Tecnología', 1, '2024-01-15')
         """)
         db_memory.commit()
-        cursor = db_memory.execute("SELECT COUNT(*) FROM empleados")
+        cursor = db_memory.execute("SELECT COUNT(*) from empleados")
         assert cursor.fetchone()[0] == 6
 
     def test_insert_rut_duplicado_falla(self, db_memory):
@@ -46,7 +46,7 @@ class TestSQLiteBasico:
             "UPDATE empleados SET cargo = 'Jefa de Finanzas' WHERE rut = '12345678-9'"
         )
         cursor = db_memory.execute(
-            "SELECT cargo FROM empleados WHERE rut = '12345678-9'"
+            "SELECT cargo from empleados WHERE rut = '12345678-9'"
         )
         row = cursor.fetchone()
         assert row["cargo"] == "Jefa de Finanzas"
@@ -62,7 +62,7 @@ class TestSQLiteBasico:
         NOTA: SQLite requiere PRAGMA foreign_keys = ON para activar cascadas.
         """
         db_memory.execute("PRAGMA foreign_keys = ON")
-        db_memory.execute("DELETE FROM empleados WHERE rut = '12345678-9'")
+        db_memory.execute("DELETE from empleados WHERE rut = '12345678-9'")
         cursor = db_memory.execute(
             "SELECT COUNT(*) FROM hijos WHERE empleado_id = 1"
         )
@@ -126,7 +126,7 @@ class TestSQLiteConsultasComplejas:
                 COUNT(r.id)                       AS total_regalos,
                 SUM(CASE WHEN r.entregado = 1 THEN r.valor ELSE 0 END) AS valor_entregado,
                 SUM(CASE WHEN r.entregado = 0 THEN r.valor ELSE 0 END) AS valor_pendiente
-            FROM empleados e
+            from empleados e
             JOIN hijos     h ON h.empleado_id = e.id
             JOIN regalos   r ON r.hijo_id = h.id
             WHERE r.periodo_id = 1

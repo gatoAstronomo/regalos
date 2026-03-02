@@ -1,8 +1,7 @@
 # =============================================================================
 # tests/unit/empleados/test_hijo_models.py
 #
-# TDD — FASE RED: Tests escritos ANTES de la implementación.
-# Todos deben fallar hasta que NuevoHijoInput exista en empleados/models.py.
+# Tests para NuevoHijoInput (empleados/models.py).
 #
 # TRAZABILIDAD:
 #   RF-MVP-01 → RUT válido (DV), único, formato sin puntos ni guión

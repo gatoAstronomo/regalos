@@ -371,3 +371,43 @@ class TestActualizarHijoInputInvalido:
             base[campo] = ""
             r = ActualizarHijoInput.crear(**base)
             assert not r.ok, f"Campo '{campo}' vacío debería rechazarse"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Normalización de espacios múltiples — comandos de actualización
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestNormalizacionEspaciosActualizar:
+    """
+    Al editar un empleado o hijo, la operadora puede dejar espacios
+    dobles al copiar el nombre de una planilla o corregir un typo.
+    El sistema debe normalizar antes de persistir.
+    """
+
+    @pytest.mark.parametrize("entrada,esperado", [
+        ("JUAN  PÉREZ",                    "JUAN PÉREZ"),
+        ("  JUAN   PÉREZ   GONZÁLEZ  ",    "JUAN PÉREZ GONZÁLEZ"),
+        ("juan   pérez\tgonzález",         "JUAN PÉREZ GONZÁLEZ"),
+    ])
+    def test_actualizar_empleado_nombre_espacio_unico(self, entrada, esperado):
+        """
+        ActualizarEmpleadoInput normaliza el nombre al guardar cambios.
+        cmd_emp() devuelve el objeto directamente (ya validado internamente).
+        """
+        obj = cmd_emp(nombre=entrada)
+        assert obj.nombre == esperado, (
+            f"Entrada: {entrada!r} → esperado {esperado!r}, "
+            f"obtenido {obj.nombre!r}"
+        )
+
+    @pytest.mark.parametrize("entrada,esperado", [
+        ("SOFÍA  VÁSQUEZ",               "SOFÍA VÁSQUEZ"),
+        ("  SOFÍA   VÁSQUEZ   ROJAS  ",  "SOFÍA VÁSQUEZ ROJAS"),
+    ])
+    def test_actualizar_hijo_nombre_espacio_unico(self, entrada, esperado):
+        """
+        ActualizarHijoInput aplica la misma normalización.
+        cmd_hijo() devuelve el objeto directamente (ya validado internamente).
+        """
+        obj = cmd_hijo(nombre=entrada)
+        assert obj.nombre == esperado

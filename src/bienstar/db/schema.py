@@ -42,9 +42,30 @@ class Schema:
 --     si el negocio necesita configurar tipos sin cambiar código.
 --   - cf_condicion_especial para casos como "inválido", "estudiante regular",
 --     "embarazada" — texto libre en MVP, estructurar en Fase 2
---   - FONASA es único; las Isapres son N. En MVP todas van como texto plano.
---     No se crea tabla isapre para MVP.
+--   - per_salud referencia a catalogo_salud (texto, sin FK). La validación
+--     ocurre en la capa de servicios para permitir que la operadora agregue
+--     nuevas ISAPREs sin modificar el schema. No se usa FK para preservar
+--     la testabilidad (los fixtures no necesitan poblar catalogo_salud).
 -- =============================================================================
+
+-- Catálogo de sistemas de salud previsional.
+-- Fuente de verdad para la UI (combo desplegable) y validación en services.
+-- Sin FK en persona.per_salud: validación solo en capa Python.
+CREATE TABLE IF NOT EXISTS catalogo_salud (
+    sal_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    sal_nombre VARCHAR(60) UNIQUE NOT NULL
+);
+
+-- Valores iniciales (ISAPREs vigentes al momento del desarrollo)
+INSERT OR IGNORE INTO catalogo_salud (sal_nombre) VALUES
+    ('FONASA'),
+    ('BANMEDICA'),
+    ('COLMENA GOLDEN CROSS'),
+    ('CONSALUD'),
+    ('CRUZ BLANCA'),
+    ('NUEVA MASVIDA'),
+    ('VIDA TRES'),
+    ('ESENCIAL');
 
 CREATE TABLE IF NOT EXISTS persona (
     per_id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,16 +73,7 @@ CREATE TABLE IF NOT EXISTS persona (
     per_nombre      VARCHAR(100) NOT NULL,
     per_fecha_nac   DATE NOT NULL,
     per_sexo        TEXT CHECK(per_sexo IN ('MASCULINO','FEMENINO')) NOT NULL,
-    per_salud       TEXT CHECK(per_salud IN (
-                        'FONASA',
-                        'BANMEDICA',
-                        'COLMENA GOLDEN CROSS',
-                        'CONSALUD',
-                        'CRUZ BLANCA',
-                        'NUEVA MASVIDA',
-                        'VIDA TRES',
-                        'ESENCIAL'
-                    )) NULL,                    -- NULL permite registrar persona sin salud aún
+    per_salud       TEXT NULL,              -- NULL = sin registrar; validación en services
     per_direccion   VARCHAR(150) NULL,
     per_comuna      VARCHAR(60)  NULL,
     CONSTRAINT chk_fecha_nac_valid CHECK (

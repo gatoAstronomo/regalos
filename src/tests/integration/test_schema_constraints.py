@@ -118,10 +118,18 @@ class TestConstraintsPersona:
                 ("11111111K", "NOMBRE", "1990-01-01"),
             )
 
-    def test_salud_fuera_de_dominio(self, db):
-        """per_salud CHECK — isapre no registrada rechazada."""
-        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-            insertar_persona(db, per_salud="ISAPRE INVENTADA")
+    def test_salud_sin_check_acepta_cualquier_texto(self, db):
+        """
+        per_salud ya no tiene CHECK en BD — la validación es responsabilidad
+        de la capa de servicios (contra catalogo_salud).
+        Un script externo puede insertar cualquier texto sin IntegrityError;
+        la app lo impide antes de llegar a la BD.
+        """
+        per_id = insertar_persona(db, per_salud="ISAPRE INVENTADA")
+        salud = db.execute(
+            "SELECT per_salud FROM persona WHERE per_id=?", (per_id,)
+        ).fetchone()[0]
+        assert salud == "ISAPRE INVENTADA"
 
     def test_salud_null_permitido(self, db):
         """per_salud NULL — registrar persona sin sistema de salud es válido."""

@@ -11,6 +11,7 @@ from datetime import date
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -33,7 +34,7 @@ from bienstar.core.formato import (
 )
 from bienstar.core.result import Err, Ok
 from bienstar.empleados.models import ActualizarEmpleadoInput, EmpleadoActivoRead
-from bienstar.empleados.services import actualizar_empleado, corregir_rut
+from bienstar.empleados.services import actualizar_empleado, agregar_salud, corregir_rut, listar_saludes
 from bienstar.ui.widgets.campo_validado import CampoValidado, ComboValidado, FechaValidada
 
 
@@ -99,7 +100,7 @@ class DialogoEditarEmpleado(QDialog):
         self._sexo        = ComboValidado(SEXOS_DISPLAY)
         self._contrato    = ComboValidado([contrato_display(c) for c in CONTRATOS_ORDENADOS])
         self._fecha_inicio = FechaValidada()
-        self._salud       = CampoValidado("FONASA / ISAPRE (opcional)")
+        self._salud        = self._crear_combo_salud()
 
         form.addRow("Nombre completo *",  self._nombre)
         form.addRow("Fecha nacimiento *", self._fecha_nac)
@@ -138,7 +139,9 @@ class DialogoEditarEmpleado(QDialog):
         self._contrato.set_valor(contrato_display(self._emp.tipo_contrato))
         self._fecha_inicio.set_fecha_iso(self._emp.fecha_inicio.isoformat())
         if self._emp.salud:
-            self._salud.set_texto(self._emp.salud)
+            idx = self._salud.findText(self._emp.salud)
+            if idx >= 0:
+                self._salud.setCurrentIndex(idx)
 
     def _conectar_validaciones(self) -> None:
         self._nombre.editingFinished.connect(
@@ -146,6 +149,46 @@ class DialogoEditarEmpleado(QDialog):
                 ActualizarEmpleadoInput.validar_nombre(self._nombre.texto())
             )
         )
+
+    # ── Helpers combo salud ─────────────────────────────────────────────
+
+    def _crear_combo_salud(self) -> QComboBox:
+        combo = QComboBox()
+        self._recargar_combo_salud(combo)
+        combo.activated.connect(lambda _idx: self._on_nueva_isapre_si_aplica(combo))
+        return combo
+
+    def _recargar_combo_salud(self, combo: QComboBox, seleccionar: str | None = None) -> None:
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("(Sin registrar)")
+        for nombre in listar_saludes(self._conn):
+            combo.addItem(nombre)
+        combo.addItem("+ Nueva ISAPRE...")
+        if seleccionar:
+            idx = combo.findText(seleccionar)
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+        combo.blockSignals(False)
+
+    def _on_nueva_isapre_si_aplica(self, combo: QComboBox) -> None:
+        if combo.currentText() != "+ Nueva ISAPRE...":
+            return
+        nombre, ok = QInputDialog.getText(
+            self, "Nueva ISAPRE", "Nombre de la nueva ISAPRE:")
+        if ok and nombre.strip():
+            match agregar_salud(nombre.strip(), self._conn):
+                case Ok(guardado):
+                    self._recargar_combo_salud(combo, seleccionar=guardado)
+                case Err() as e:
+                    QMessageBox.warning(self, "Error", e.mensaje)
+                    combo.setCurrentIndex(0)
+        else:
+            combo.setCurrentIndex(0)
+
+    def _salud_seleccionada(self) -> str | None:
+        texto = self._salud.currentText()
+        return None if texto in ("(Sin registrar)", "+ Nueva ISAPRE...") else texto
 
     # ── Submit ─────────────────────────────────────────────────────────────
 
@@ -156,7 +199,7 @@ class DialogoEditarEmpleado(QDialog):
             sexo          = sexo_desde_display(self._sexo.valor()),
             tipo_contrato = contrato_desde_display(self._contrato.valor()),
             fecha_inicio  = self._fecha_inicio.fecha_iso(),
-            salud         = self._salud.texto().strip() or None,
+            salud         = self._salud_seleccionada(),
         )
 
         match resultado:

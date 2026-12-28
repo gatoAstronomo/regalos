@@ -2,7 +2,7 @@
 import sqlite3
 import pytest
 from datetime import date
-from bienstar.empleados.models import EmpleadoActivoRead, HijoElegibleRead, NuevoEmpleadoInput
+from bienstar.empleados.models import EmpleadoActivoRead, HijoElegibleRead, NuevoEmpleadoInput, NuevoHijoInput
 from bienstar.core.result import Err, ErrorCodigo
 
 
@@ -69,16 +69,19 @@ class TestEmpleadoActivoReadEdad:
         emp = EmpleadoActivoRead.desde_row(hacer_row(datos))
         assert emp.edad == 40
 
-    def test_edad_correcta_cumpleanos_pendiente(self, hacer_row):
-        """Persona que aún no cumple años este año → diferencia_años - 1."""
-        hoy = date.today()
-        mes_futuro = 12 if hoy.month < 12 else 1
-        año_nac = hoy.year - 30 if mes_futuro > hoy.month else hoy.year - 31
-        fecha = date(año_nac, mes_futuro, 1)
+    def test_edad_correcta_cumpleanos_pendiente(self, hacer_row, monkeypatch):
+        """Persona que aún no cumple años en el año de referencia → 29, no 30."""
+        from bienstar.core.fechas import calcular_edad
+
+        fecha = date(1996, 6, 15)
+        monkeypatch.setattr(
+            "bienstar.empleados.models.edad_hoy",
+            lambda fn: calcular_edad(fn, date(2026, 3, 1)),
+        )
         datos = {**EMPLEADO_ROW_BASE, "per_fecha_nac": fecha.isoformat()}
         emp = EmpleadoActivoRead.desde_row(hacer_row(datos))
-        # Cumpleaños aún no ocurrió este año → edad = diferencia_años - 1
-        assert emp.edad == hoy.year - año_nac - 1
+        # El 2026-03-01 aún no cumple 30 (cumple el 2026-06-15) → 29
+        assert emp.edad == 29
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -188,3 +191,59 @@ class TestNuevoEmpleadoInputCrear:
         resultado = NuevoEmpleadoInput.crear(**{**NUEVO_EMPLEADO_DEFAULTS, "nombre": "juan pérez"})
         assert resultado.ok
         assert resultado.valor.nombre == "JUAN PÉREZ"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Normalización de espacios múltiples en nombre
+# ─────────────────────────────────────────────────────────────────────────────
+
+NUEVO_HIJO_DEFAULTS = {
+    "rut":       "50.000.000-7",
+    "nombre":    "PEDRO PÉREZ",
+    "fecha_nac": "2015-05-10",
+    "sexo":      "MASCULINO",
+}
+
+
+class TestNormalizacionEspaciosNombre:
+    """
+    Operadores no técnicos suelen copiar/pegar nombres desde planillas
+    con espacios extra entre palabras o al inicio/final del campo.
+    El sistema debe almacenar siempre un único espacio entre palabras.
+
+    Aplica a: NuevoEmpleadoInput, NuevoHijoInput
+    (ActualizarEmpleadoInput y ActualizarHijoInput se cubren en test_actualizar_models.py)
+    """
+
+    @pytest.mark.parametrize("entrada,esperado", [
+        ("JUAN  PÉREZ",                    "JUAN PÉREZ"),          # doble espacio
+        ("JUAN   PÉREZ   González",        "JUAN PÉREZ GONZÁLEZ"), # múltiples internos
+        ("  JUAN PÉREZ  ",                 "JUAN PÉREZ"),          # espacios al inicio y final
+        ("  JUAN   PÉREZ   GONZÁLEZ  ",    "JUAN PÉREZ GONZÁLEZ"), # combinado
+        ("JUAN\tPÉREZ",                    "JUAN PÉREZ"),          # tabulador
+        ("juan   pérez",                   "JUAN PÉREZ"),          # minúsculas + espacios dobles
+    ])
+    def test_nuevo_empleado_nombre_espacio_unico(self, entrada, esperado):
+        """
+        NuevoEmpleadoInput collapsa espacios internos y normaliza a mayúsculas.
+        El nombre almacenado en BD nunca debe tener espacios dobles.
+        """
+        resultado = NuevoEmpleadoInput.crear(**{**NUEVO_EMPLEADO_DEFAULTS, "nombre": entrada})
+        assert resultado.ok, f"Entrada válida rechazada: {entrada!r}"
+        assert resultado.valor.nombre == esperado, (
+            f"Entrada: {entrada!r} → esperado {esperado!r}, "
+            f"obtenido {resultado.valor.nombre!r}"
+        )
+
+    @pytest.mark.parametrize("entrada,esperado", [
+        ("CAMILA  VÁSQUEZ",             "CAMILA VÁSQUEZ"),
+        ("  CAMILA   VÁSQUEZ   ROJAS",  "CAMILA VÁSQUEZ ROJAS"),
+        ("camila   vásquez",            "CAMILA VÁSQUEZ"),
+    ])
+    def test_nuevo_hijo_nombre_espacio_unico(self, entrada, esperado):
+        """
+        NuevoHijoInput aplica la misma normalización que el empleado.
+        """
+        resultado = NuevoHijoInput.crear(**{**NUEVO_HIJO_DEFAULTS, "nombre": entrada})
+        assert resultado.ok, f"Entrada válida rechazada: {entrada!r}"
+        assert resultado.valor.nombre == esperado

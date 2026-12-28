@@ -152,7 +152,7 @@ class NuevoEmpleadoInput:
     # ------------------------------------------------------------------
     def __post_init__(self) -> None:
         self.rut           = limpiar_rut(self.rut)          # "12345678-9"
-        self.nombre        = self.nombre.strip().upper()
+        self.nombre        = " ".join(self.nombre.split()).upper()
         self.sexo          = self.sexo.strip().upper()
         self.tipo_contrato = self.tipo_contrato.strip().upper()
         if self.direccion:
@@ -263,7 +263,7 @@ class NuevoHijoInput:
 
     def __post_init__(self) -> None:
         self.rut    = limpiar_rut(self.rut)
-        self.nombre = self.nombre.strip().upper()
+        self.nombre = " ".join(self.nombre.split()).upper()
         self.sexo   = self.sexo.strip().upper()
 
     # ------------------------------------------------------------------
@@ -516,7 +516,7 @@ class ActualizarEmpleadoInput:
     comuna:        str | None = None
 
     def __post_init__(self) -> None:
-        self.nombre        = self.nombre.strip().upper()
+        self.nombre        = " ".join(self.nombre.split()).upper()
         self.sexo          = self.sexo.strip().upper()
         self.tipo_contrato = self.tipo_contrato.strip().upper()
         if self.direccion:
@@ -605,7 +605,7 @@ class ActualizarHijoInput:
     sexo:      str
 
     def __post_init__(self) -> None:
-        self.nombre = self.nombre.strip().upper()
+        self.nombre = " ".join(self.nombre.split()).upper()
         self.sexo   = self.sexo.strip().upper()
 
     # ------------------------------------------------------------------

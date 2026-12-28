@@ -212,6 +212,7 @@ class _PanelDetalle(QWidget):
         btn_emp.addWidget(self._btn_dar_baja)
         layout.addLayout(btn_emp)
 
+        layout.addStretch()   # empuja todo el contenido hacia arriba
         return w
 
     # ── API pública ────────────────────────────────────────────────────────

@@ -51,6 +51,73 @@ def listar_empleados_activos(
     return [EmpleadoActivoRead.desde_row(r) for r in rows]
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Catálogo de salud
+# ─────────────────────────────────────────────────────────────────────────────
+
+def listar_saludes(conn: sqlite3.Connection) -> list[str]:
+    """
+    Retorna los nombres de todos los sistemas de salud registrados en catálogo,
+    ordenados alfabéticamente. FONASA siempre primero por convención.
+    """
+    rows = conn.execute(
+        """
+        SELECT sal_nombre FROM catalogo_salud
+        ORDER BY CASE WHEN sal_nombre = 'FONASA' THEN 0 ELSE 1 END, sal_nombre
+        """
+    ).fetchall()
+    return [r["sal_nombre"] for r in rows]
+
+
+def agregar_salud(
+    nombre: str,
+    conn: sqlite3.Connection,
+) -> "Result[str]":
+    """
+    Agrega una nueva ISAPRE al catálogo.
+    Retorna Ok(nombre_normalizado) si se inserta, Err si ya existe o hay error.
+    """
+    nombre = nombre.strip().upper()
+    if not nombre:
+        return Err(ErrorCodigo.CAMPO_REQUERIDO, "El nombre de la ISAPRE no puede estar vacío")
+    try:
+        conn.execute(
+            "INSERT INTO catalogo_salud (sal_nombre) VALUES (?)", (nombre,)
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        return Err(
+            ErrorCodigo.RUT_DUPLICADO,   # reutilizamos código de duplicado
+            f"'{nombre}' ya existe en el catálogo de salud",
+        )
+    except sqlite3.Error as e:
+        return Err(ErrorCodigo.ERROR_BD, f"Error de base de datos: {e}")
+    return Ok(nombre)
+
+
+def _validar_salud_en_catalogo(
+    salud: "str | None",
+    conn: sqlite3.Connection,
+) -> "Err | None":
+    """
+    Helper interno. Si salud es None, no hay nada que validar.
+    Si tiene valor, verifica que exista en catalogo_salud.
+    Retorna Err(VALOR_INVALIDO) si no está registrado, None si es válido.
+    """
+    if salud is None:
+        return None
+    existe = conn.execute(
+        "SELECT 1 FROM catalogo_salud WHERE sal_nombre = ?", (salud,)
+    ).fetchone()
+    if existe is None:
+        return Err(
+            ErrorCodigo.VALOR_INVALIDO,
+            f"'{salud}' no es un sistema de salud registrado. "
+            "Agréguelo al catálogo primero.",
+        )
+    return None
+
+
 def registrar_empleado(cmd: NuevoEmpleadoInput, conn: sqlite3.Connection) -> Result[EmpleadoActivoRead]:
     """
     UC-01: Persiste un empleado ya validado.
@@ -63,6 +130,10 @@ def registrar_empleado(cmd: NuevoEmpleadoInput, conn: sqlite3.Connection) -> Res
          El emp_id original se conserva para mantener integridad con hijos/regalos.
       C) RUT con empleado activo → Err(RUT_DUPLICADO)
     """
+    # Validar salud contra catálogo antes de tocar la BD
+    if (err_salud := _validar_salud_en_catalogo(cmd.salud, conn)) is not None:
+        return err_salud
+
     try:
         with conn:
             cur = conn.cursor()
@@ -650,9 +721,14 @@ def actualizar_empleado(
     Retorna:
         Ok(None)            — actualización exitosa
         Err(NO_ENCONTRADO)  — emp_id no existe
+        Err(VALOR_INVALIDO) — salud no está en catálogo
         Err(RESTRICCION_BD) — violación de constraint (ej: fecha futura por trigger)
         Err(ERROR_BD)       — error inesperado de SQLite
     """
+    # Validar salud contra catálogo antes de tocar la BD
+    if (err_salud := _validar_salud_en_catalogo(cmd.salud, conn)) is not None:
+        return err_salud
+
     try:
         row = conn.execute(
             "SELECT per_id FROM empleado WHERE emp_id = ?", (emp_id,)

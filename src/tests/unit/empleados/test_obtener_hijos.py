@@ -171,13 +171,19 @@ class TestEdadInformativa:
         for h in resultado.valor:
             assert isinstance(h.edad, int)
 
-    def test_edad_pedro_es_13_en_2026_03_01(self, db_con_hijos):
+    def test_edad_pedro_es_13_antes_del_cumpleanos(self, db_con_hijos, monkeypatch):
         """
-        Pedro nació 2012-03-10. Hoy es 2026-03-01.
+        Pedro nació 2012-03-10. Referencia fija: 2026-03-01.
         Aún no ha cumplido años en 2026 → edad = 13, NO 14.
         CRÍTICO: la documentación exige distinguir edad_hoy (display)
         de edad_al_31dic (elegibilidad). No deben confundirse en UI.
         """
+        from bienstar.core.fechas import calcular_edad
+
+        monkeypatch.setattr(
+            "bienstar.empleados.models.edad_hoy",
+            lambda fn: calcular_edad(fn, date(2026, 3, 1)),
+        )
         resultado = obtener_hijos_de_empleado(1, db_con_hijos)
         pedro = next(h for h in resultado.valor if h.rut == "987654325")
         assert pedro.edad == 13

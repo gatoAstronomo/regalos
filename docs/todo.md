@@ -1,0 +1,2 @@
+- Inconsistencia en tipo de salud
+- Agregar colores a los regalos

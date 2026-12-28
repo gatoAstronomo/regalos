@@ -24,6 +24,7 @@ from datetime import date
 from PyQt6.QtCore import Qt, QSortFilterProxyModel
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -185,6 +186,13 @@ class PanelRegalos(QWidget):
         self._lbl_count.setStyleSheet("color: #555; font-size: 12px;")
         toolbar.addWidget(self._lbl_count)
 
+        toolbar.addSpacing(12)
+
+        btn_excel = QPushButton("📊 Exportar Excel")
+        btn_excel.setProperty("estilo", "secundario")
+        btn_excel.clicked.connect(self._on_exportar_excel)
+        toolbar.addWidget(btn_excel)
+
         root.addLayout(toolbar)
 
         # ── Tabla ─────────────────────────────────────────────────────────
@@ -315,3 +323,31 @@ class PanelRegalos(QWidget):
         )
         if dlg.exec():
             self._cargar()
+
+    def _on_exportar_excel(self) -> None:
+        """UC-14: Exporta planilla completa de hijos (todos, con columna elegible)."""
+        año = self._spin_año.value()
+        ruta, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar planilla de hijos",
+            f"hijos_elegibles_{año}.xlsx",
+            "Planilla Excel (*.xlsx)",
+        )
+        if not ruta:
+            return
+        try:
+            from bienstar.reportes.services import hijos_para_planilla
+            from bienstar.reportes.excel import exportar_planilla_hijos
+            filas = hijos_para_planilla(self._conn, año)
+            exportar_planilla_hijos(filas, año, ruta)
+            QMessageBox.information(
+                self,
+                "Exportación exitosa",
+                f"Planilla guardada en:\n{ruta}",
+            )
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                "Error al exportar",
+                f"No se pudo guardar el archivo:\n{e}",
+            )

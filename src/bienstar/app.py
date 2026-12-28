@@ -19,9 +19,9 @@ if str(_src) not in sys.path:
 def main() -> None:
     from PyQt6.QtWidgets import QApplication, QMessageBox
 
-    import config
+    from bienstar import config
     from bienstar.db.connection import apply_schema, get_connection
-    from ui.main_window import VentanaPrincipal
+    from bienstar.ui.main_window import VentanaPrincipal
 
     # Crear directorio de datos si no existe (necesario en primera ejecución)
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)

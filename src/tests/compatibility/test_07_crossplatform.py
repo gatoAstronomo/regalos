@@ -280,9 +280,15 @@ class TestPyInstallerCompatibilidad:
                         modulos.append(nodo.module.split(".")[0])
             return modulos
 
-        # Determinar la raíz del proyecto (sube desde /tests/ hasta el repo)
-        tests_dir  = Path(__file__).parent
-        project_root = tests_dir.parent
+        # Determinar la raíz del proyecto.
+        # En modo desarrollo: <repo>/src/tests/compatibility → <repo>
+        # En el TestRunner frozen: los tests viven en <_MEIPASS>/tests;
+        # se usa _MEIPASS como raíz para no escanear el filesystem completo.
+        tests_dir = Path(__file__).resolve().parent
+        if getattr(sys, "frozen", False):
+            project_root = tests_dir.parent
+        else:
+            project_root = tests_dir.parents[2]
 
         # Directorios de código fuente de la app (excluir tests y venv)
         DIRS_EXCLUIDOS = {"tests", "venv", ".venv", "__pycache__",

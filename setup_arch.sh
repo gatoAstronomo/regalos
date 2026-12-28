@@ -141,7 +141,7 @@ cat > activate_dev.sh << 'EOF'
 export QT_QPA_PLATFORM=offscreen
 source "$HOME/.venvs/regalo_system/bin/activate"
 echo "Entorno activado. Python: $(which python)"
-echo "Para correr tests: pytest tests/ -v"
+echo "Para correr tests: pytest -v"
 EOF
 
 chmod +x activate_dev.sh
@@ -160,10 +160,10 @@ echo "    source activate_dev.sh"
 echo ""
 echo "  Para ejecutar la suite de tests:"
 echo "    source activate_dev.sh"
-echo "    pytest tests/ -v --tb=short"
+echo "    pytest -v --tb=short"
 echo ""
 echo "  Para ejecutar tests headless (sin display):"
-echo "    QT_QPA_PLATFORM=offscreen pytest tests/ -v"
+echo "    QT_QPA_PLATFORM=offscreen pytest -v"
 echo ""
 echo "  Nota importante sobre producción Windows:"
 echo "    PyInstaller NO puede cross-compilar."

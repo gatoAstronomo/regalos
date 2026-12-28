@@ -13,7 +13,7 @@
 from pathlib import Path
 
 ROOT      = Path(SPECPATH).parent.parent  # raíz del proyecto
-TESTS_DIR = ROOT / "tests"
+TESTS_DIR = ROOT / "src" / "tests"
 COMPATIBILITY_TESTS_DIR = TESTS_DIR / "compatibility"
 RUNNER_DIR= ROOT / "packaging" / "test_runner"
 

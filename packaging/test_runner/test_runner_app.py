@@ -15,7 +15,6 @@
 # =============================================================================
 
 import io
-import io
 import sys
 import os
 import platform
@@ -36,8 +35,9 @@ from pytestqt import plugin
 #   ├── packaging/
 #   │   └── test_runner/
 #   │       └── test_runner_app.py     ← __file__ (este archivo)
-#   └── tests/
-#       └── compatibility/             ← TESTS_DIR
+#   └── src/
+#       └── tests/
+#           └── compatibility/         ← TESTS_DIR
 #
 # Conteo de niveles desde __file__:
 #   .parent           → packaging/test_runner/
@@ -64,7 +64,7 @@ else:
     # Necesitamos subir 3 niveles para llegar a la raíz del proyecto.
     BUNDLE_DIR   = Path(__file__).parent                    # packaging/test_runner/
     PROJECT_ROOT = Path(__file__).parent.parent.parent      # proyecto/   ← 3 niveles
-    TESTS_DIR    = PROJECT_ROOT / "tests" / "compatibility" # tests reales
+    TESTS_DIR    = PROJECT_ROOT / "src" / "tests" / "compatibility" # tests reales
     WORK_DIR     = PROJECT_ROOT                             # para escribir reportes
 
 # ── Validación temprana de rutas (falla rápido con mensaje claro) ─────────────
@@ -661,7 +661,7 @@ def main():
             f"Estructura esperada:\n"
             f"  proyecto/\n"
             f"  ├── packaging/test_runner/test_runner_app.py  (este archivo)\n"
-            f"  └── tests/compatibility/  (tests del stack)"
+            f"  └── src/tests/compatibility/  (tests del stack)"
         )
         msg.exec()
         sys.exit(1)

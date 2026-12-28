@@ -1,5 +1,6 @@
 # config.py
 
+import os
 import sys
 from pathlib import Path
 
@@ -13,7 +14,12 @@ EDAD_MAX_REGALO: int = 14
 # ---------------------------------------------------------------------------
 def _resolver_app_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path.home() / "AppData" / "Roaming" / "bienstar"
+        if sys.platform == "win32":
+            return Path.home() / "AppData" / "Roaming" / "bienstar"
+        else:
+            # Linux / macOS: ~/.local/share/bienstar  (XDG_DATA_HOME)
+            xdg = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+            return xdg / "bienstar"
     return Path(__file__).parent.parent.parent
 
 APP_DIR: Path = _resolver_app_dir()

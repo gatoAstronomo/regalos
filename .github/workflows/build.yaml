@@ -1,51 +1,55 @@
 # =============================================================================
-# .github/workflows/build.yml
+# .github/workflows/build.yaml
 #
-# Pipeline CI/CD para Sistema de Gestión de Regalos Municipal
+# Pipeline CI/CD para el Sistema de Bienestar Municipal.
 #
 # CUÁNDO CORRE:
-#   - En cada push a main/develop         → solo tests (validación continua)
-#   - En cada tag v*.*.* (ej: v1.0.0)    → tests + build .exe + release
-#   - En pull requests hacia main          → solo tests
-#   - Manualmente desde la pestaña Actions → tests + build opcional
+#   - Push a main/develop       → tests en Linux y Windows (matriz)
+#   - Pull requests hacia main  → tests en Linux y Windows (matriz)
+#   - Tags v*.*.*               → tests + build .exe + release de GitHub
+#   - Manual (workflow_dispatch) → tests + build opcional de ejecutables
 #
 # JOBS:
-#   1. test-linux    → pytest en Arch-compatible (ubuntu) como sanity check
-#   2. test-windows  → pytest en Windows 11 nativo con PyQt6 offscreen
-#   3. build-windows → PyInstaller genera .exe (solo si test-windows pasa)
-#   4. release       → sube el .exe al Release de GitHub (solo en tags)
+#   1. test           → matriz ubuntu-latest + windows-latest con pytest
+#   2. build-windows  → PyInstaller: app principal (bienstar.exe) + TestRunner
+#   3. release        → adjunta los .zip al Release de GitHub (solo en tags)
 # =============================================================================
 
-name: Tests y Build Windows
+name: CI/CD
 
 on:
   push:
     branches: [main, develop]
-    tags:     ["v*.*.*"]          # ej: v1.0.0, v1.2.3
+    tags: ["v*.*.*"]
 
   pull_request:
     branches: [main]
 
-  workflow_dispatch:               # Permite correr manualmente desde la UI
+  workflow_dispatch:
     inputs:
       build_exe:
-        description: "¿Generar .exe además de tests?"
+        description: "¿Generar ejecutables además de tests?"
         type: boolean
         default: false
 
-# Cancelar runs anteriores del mismo branch si llega uno nuevo
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# =============================================================================
-# JOB 1: Tests en Linux (ubuntu = compatible con Arch Linux)
-# Sirve como sanity check rápido antes de correr en Windows
-# =============================================================================
+permissions:
+  contents: read
+
 jobs:
-  test-linux:
-    name: "🐧 Tests en Linux"
-    runs-on: ubuntu-latest
+  # ===========================================================================
+  # Matriz de tests: Linux (ubuntu-latest) + Windows (windows-latest)
+  # ===========================================================================
+  test:
+    name: "🧪 Tests (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout del código
@@ -55,9 +59,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-          cache: "pip"             # Cachea el directorio pip entre runs
+          cache: "pip"
 
       - name: Instalar dependencias del sistema (Qt6 en Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
@@ -76,95 +81,29 @@ jobs:
       - name: Instalar dependencias Python
         run: pip install -r requirements.txt
 
-      - name: Ejecutar suite de tests
-        env:
-          QT_QPA_PLATFORM: offscreen    # PyQt6 sin display físico
-        run: |
-          pytest tests/ -v --tb=short --no-header \
-            --junit-xml=reports/test-results-linux.xml
-
-      - name: Subir reporte de tests
-        uses: actions/upload-artifact@v4
-        if: always()               # Subir aunque fallen los tests
-        with:
-          name: test-results-linux
-          path: reports/test-results-linux.xml
-          retention-days: 30
-
-
-# =============================================================================
-# JOB 2: Tests en Windows 11 nativo
-# Esta es la validación crítica de interoperabilidad
-# =============================================================================
-  test-windows:
-    name: "🪟 Tests en Windows 11"
-    runs-on: windows-latest        # Windows Server 2022 ≈ Windows 11 para compatibilidad binaria
-    needs: test-linux              # Solo corre si Linux pasó
-
-    steps:
-      - name: Checkout del código
-        uses: actions/checkout@v4
-
-      - name: Configurar Python 3.14
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: "pip"
-
-      - name: Instalar dependencias Python
-        run: pip install -r requirements.txt
-
-      - name: Mostrar información del entorno Windows
-        run: |
-          python -c "
-          import sys, platform, sqlite3
-          import PyQt6.QtCore as qt
-          import pandas as pd
-          import openpyxl
-          import PyInstaller
-
-          print('=' * 50)
-          print(f'Sistema:    {platform.system()} {platform.release()}')
-          print(f'Versión:    {platform.version()}')
-          print(f'Arquitectura: {platform.machine()}')
-          print(f'Python:     {sys.version}')
-          print(f'PyQt6:      {qt.PYQT_VERSION_STR}')
-          print(f'Qt6:        {qt.QT_VERSION_STR}')
-          print(f'pandas:     {pd.__version__}')
-          print(f'openpyxl:   {openpyxl.__version__}')
-          print(f'SQLite:     {sqlite3.sqlite_version}')
-          print(f'PyInstaller: {PyInstaller.__version__}')
-          print('=' * 50)
-          "
+      - name: Preparar carpeta de reportes
+        run: python -c "from pathlib import Path; Path('reports').mkdir(exist_ok=True)"
 
       - name: Ejecutar suite de tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          pytest tests/ -v --tb=short --no-header `
-            --junit-xml=reports/test-results-windows.xml
+        run: pytest --junit-xml=reports/test-results-${{ runner.os }}.xml
 
-      - name: Subir reporte de tests Windows
-        uses: actions/upload-artifact@v4
+      - name: Subir reporte de tests
         if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: test-results-windows
-          path: reports/test-results-windows.xml
+          name: test-results-${{ matrix.os }}
+          path: reports/test-results-${{ runner.os }}.xml
           retention-days: 30
 
-
-# =============================================================================
-# JOB 3: Build del .exe con PyInstaller
-# Solo corre cuando:
-#   - Es un tag de versión (v*.*.*)
-#   - O se activó manualmente con build_exe=true
-# =============================================================================
+  # ===========================================================================
+  # Build de ejecutables Windows (solo en tags o ejecución manual con build_exe)
+  # ===========================================================================
   build-windows:
-    name: "📦 Build .exe con PyInstaller"
+    name: "📦 Build Windows (PyInstaller)"
     runs-on: windows-latest
-    needs: test-windows            # Solo si los tests de Windows pasaron
-
-    # Condición: solo en tags o ejecución manual con build_exe=true
+    needs: test
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && inputs.build_exe == true)
@@ -179,19 +118,22 @@ jobs:
           python-version: "3.14"
           cache: "pip"
 
-      - name: Instalar dependencias (incluyendo PyInstaller)
+      - name: Instalar dependencias Python
         run: pip install -r requirements.txt
 
-      - name: Verificar versión de PyInstaller
-        run: pyinstaller --version
-
-      # Crear directorio reports si no existe (conftest puede necesitarlo)
       - name: Preparar directorios
         run: |
-          New-Item -ItemType Directory -Force -Path reports
-          New-Item -ItemType Directory -Force -Path dist
+          New-Item -ItemType Directory -Force -Path reports, dist | Out-Null
 
-      - name: Build del TestRunner con PyInstaller
+      - name: Build app principal (PyInstaller)
+        run: |
+          pyinstaller packaging/bienstar/bienstar.spec `
+            --distpath dist `
+            --workpath build `
+            --noconfirm `
+            --log-level WARN
+
+      - name: Build TestRunner de compatibilidad (PyInstaller)
         run: |
           pyinstaller packaging/test_runner/test_runner.spec `
             --distpath dist `
@@ -199,90 +141,102 @@ jobs:
             --noconfirm `
             --log-level WARN
 
-      - name: Verificar que el .exe existe y tiene tamaño razonable
+      - name: Verificar ejecutables generados
         run: |
-          $exePath = "dist\SistemaRegalos_TestRunner\SistemaRegalos_TestRunner.exe"
-          if (-not (Test-Path $exePath)) {
-            Write-Error "El .exe no se generó: $exePath"
-            exit 1
-          }
-          $sizeMB = [math]::Round((Get-Item $exePath).Length / 1MB, 1)
-          Write-Host "✅ .exe generado: $exePath"
-          Write-Host "   Tamaño: ${sizeMB} MB"
-          if ($sizeMB -lt 5) {
-            Write-Error "El .exe parece demasiado pequeño (${sizeMB} MB). Posible build incompleto."
-            exit 1
+          $exes = @(
+            "dist\bienstar\bienstar.exe",
+            "dist\SistemaRegalos_TestRunner\SistemaRegalos_TestRunner.exe"
+          )
+          foreach ($exe in $exes) {
+            if (-not (Test-Path $exe)) {
+              Write-Error "No se generó el ejecutable: $exe"
+              exit 1
+            }
+            $sizeMB = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+            Write-Host "OK: $exe (${sizeMB} MB)"
+            if ($sizeMB -lt 5) {
+              Write-Error "Ejecutable demasiado pequeño: $exe (${sizeMB} MB). Posible build incompleto."
+              exit 1
+            }
           }
 
-      - name: Comprimir el bundle para distribución
+      - name: Comprimir y preparar variables
         run: |
           $version = if ($env:GITHUB_REF -match 'refs/tags/(.+)') { $Matches[1] } else { 'dev' }
-          $zipName = "SistemaRegalos_TestRunner_${version}_Windows.zip"
-          Compress-Archive `
-            -Path "dist\SistemaRegalos_TestRunner\*" `
-            -DestinationPath $zipName
-          Write-Host "✅ ZIP creado: $zipName"
-          echo "ZIP_NAME=$zipName" >> $env:GITHUB_ENV
-          echo "VERSION=$version"  >> $env:GITHUB_ENV
+          $appZip = "Bienstar_${version}_Windows.zip"
+          $runnerZip = "SistemaRegalos_TestRunner_${version}_Windows.zip"
+          Compress-Archive -Path "dist\bienstar\*" -DestinationPath $appZip
+          Compress-Archive -Path "dist\SistemaRegalos_TestRunner\*" -DestinationPath $runnerZip
+          "APP_ZIP=$appZip" >> $env:GITHUB_ENV
+          "RUNNER_ZIP=$runnerZip" >> $env:GITHUB_ENV
+          "VERSION=$version" >> $env:GITHUB_ENV
 
-      - name: Subir .exe como artifact de GitHub
+      - name: Subir app como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bienstar_App_Windows
+          path: ${{ env.APP_ZIP }}
+          retention-days: 90
+
+      - name: Subir TestRunner como artifact
         uses: actions/upload-artifact@v4
         with:
           name: SistemaRegalos_TestRunner_Windows
-          path: ${{ env.ZIP_NAME }}
-          retention-days: 90        # Disponible 90 días para descarga
+          path: ${{ env.RUNNER_ZIP }}
+          retention-days: 90
 
-
-# =============================================================================
-# JOB 4: Crear Release de GitHub con el .exe adjunto
-# Solo corre en tags de versión (v*.*.*)
-# =============================================================================
+  # ===========================================================================
+  # Release de GitHub con ambos ejecutables (solo en tags v*.*.*)
+  # ===========================================================================
   release:
-      name: "🚀 Crear Release en GitHub"
-      runs-on: ubuntu-latest
-      needs: build-windows
-      if: startsWith(github.ref, 'refs/tags/v') 
-      permissions:
-        contents: write
+    name: "🚀 Crear Release en GitHub"
+    runs-on: ubuntu-latest
+    needs: build-windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
 
-      steps:
-        - name: Checkout del código
-          uses: actions/checkout@v4
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
 
-        - name: Descargar el .exe del job anterior
-          uses: actions/download-artifact@v4
-          with:
-            name: SistemaRegalos_TestRunner_Windows
-            path: release-assets/
+      - name: Descargar app empaquetada
+        uses: actions/download-artifact@v4
+        with:
+          name: Bienstar_App_Windows
+          path: release-assets/
 
-        - name: Crear Release con el .exe adjunto
-          uses: softprops/action-gh-release@v2
-          with:
-            tag_name: ${{ github.ref_name }}          # ← Usa directamente el nombre del tag
-            name: "Sistema de Gestión de Regalos ${{ github.ref_name }}"
-            body: |
-              ## 🎁 Sistema de Gestión de Regalos — ${{ github.ref_name }}
+      - name: Descargar TestRunner empaquetado
+        uses: actions/download-artifact@v4
+        with:
+          name: SistemaRegalos_TestRunner_Windows
+          path: release-assets/
 
-              ### Stack validado en Windows 11
-              | Componente | Estado |
-              |-----------|--------|
-              | PyQt6 (UI + grillas) | ✅ Probado |
-              | SQLite (base de datos) | ✅ Probado |
-              | pandas (manipulación datos) | ✅ Probado |
-              | openpyxl (exportación Excel) | ✅ Probado |
-              | PyInstaller (.exe standalone) | ✅ Probado |
+      - name: Crear Release con los ejecutables adjuntos
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Sistema Bienestar Municipal ${{ github.ref_name }}"
+          body: |
+            ## 🎁 Sistema de Bienestar Municipal — ${{ github.ref_name }}
 
-              ### Descarga e instalación
-              1. Descargar `SistemaRegalos_TestRunner_*_Windows.zip`
-              2. Extraer en cualquier carpeta
-              3. Ejecutar `SistemaRegalos_TestRunner.exe` con doble clic
-              4. No requiere instalar Python ni ninguna dependencia
+            ### Stack validado en Linux y Windows
+            | Componente | Estado |
+            |-----------|--------|
+            | PyQt6 (UI + grillas) | ✅ Probado |
+            | SQLite (reglas y constraints) | ✅ Probado |
+            | pandas / openpyxl (reportes Excel) | ✅ Probado |
+            | PyInstaller (.exe standalone) | ✅ Probado |
+            | TestRunner multiplataforma | ✅ Incluido |
 
-              ### Verificación automática
-              Este release fue generado automáticamente después de que
-              **todos los tests pasaron** en Windows 11 nativo (GitHub Actions).
-              El log de tests está disponible en la pestaña Actions.
+            ### Descarga
+            1. `Bienstar_*_Windows.zip`: aplicación principal (`bienstar.exe`).
+            2. `SistemaRegalos_TestRunner_*_Windows.zip`: validador de compatibilidad del stack.
+            3. Extraer y ejecutar con doble clic; no requiere Python instalado.
 
-            files: release-assets/*.zip
-            draft: false
-            prerelease: ${{ contains(github.ref_name, '-') }}
+            ### Verificación automática
+            Este release se generó después de que la matriz de tests
+            (Ubuntu + Windows) pasó en GitHub Actions.
+          files: release-assets/*.zip
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}

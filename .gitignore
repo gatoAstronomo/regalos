@@ -1,8 +1,40 @@
+# ── Python ────────────────────────────────────────────────────────────────
 **/__pycache__/
+*.py[cod]
 .pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# ── IDE / editor ──────────────────────────────────────────────────────────
 .vscode/
-docs/
+.idea/
+
+# ── Build / empaquetado ───────────────────────────────────────────────────
 build/
 dist/
-data/bienstar.db
-**/__pycache__/
+reports/
+*.spec.bak
+
+# ── Datos locales, exportaciones y archivos sensibles (PII) ───────────────
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.jar
+.env
+.env.*
+
+# ── Documentación local con datos personales ──────────────────────────────
+# Los .md de docs/ sí se versionan; los Excel/XLS quedan ignorados por *.xls*
+docs/**/*.xls
+docs/**/*.xlsx
+docs/**/*.xlsm
+
+# ── Herramientas locales de desarrollo con agentes ────────────────────────
+AGENTS.md
+ai-rpi-protocol/

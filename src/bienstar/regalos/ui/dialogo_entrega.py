@@ -86,7 +86,7 @@ class DialogoRegistrarEntrega(QDialog):
         form.setVerticalSpacing(10)
 
         self._fecha_entrega  = FechaValidada(fecha_inicial=date.today())
-        self._firma_recibida = QCheckBox("Firma de recepción recibida (RN-MVP-10)")
+        self._firma_recibida = QCheckBox("Firma de recepción recibida")
 
         form.addRow("Fecha de entrega *:", self._fecha_entrega)
         form.addRow("Firma:",              self._firma_recibida)

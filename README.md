@@ -19,11 +19,34 @@ empaquetado con PyInstaller para validar la compatibilidad del stack.
 > Las capturas y los datos de demostración usan nombres y RUT **sintéticos**
 > generados por `seed_demo.py`. El repositorio no incluye datos personales reales.
 
-## Capturas
+## Capturas por casos de uso
+
+> Capturas generadas con los datos sintéticos de `seed_demo.py`.
+> Los espacios marcados como **Espacio reservado para captura** indican dónde
+> insertar las imágenes de cada CU; la ruta sugerida está indicada en cada uno.
+
+### Vistas principales implementadas
 
 | Empleados e Hijos | Regalos |
 |---|---|
-| ![Empleados e Hijos](docs/img/01_empleados.png) | ![Regalos](docs/img/02_regalos.png) |
+| ![Empleados e Hijos — UC-01, UC-03, UC-04, UC-05, UC-19](docs/img/01_empleados.png) | ![Regalos — UC-06, UC-07, UC-08, UC-09, UC-10, UC-14](docs/img/02_regalos.png) |
+| **UC-01, UC-03, UC-04, UC-05, UC-19** — listado, búsqueda y gestión de empleados e hijos | **UC-06, UC-07, UC-08, UC-09, UC-10** — ciclo anual de regalos y acceso a exportación (UC-14) |
+
+### Espacios para capturas de los CU más importantes
+
+| Caso de uso | Espacio para captura |
+|---|---|
+| **UC-01 · Registrar empleado** | _📷 Espacio reservado para captura — `docs/img/uc-01-registrar-empleado.png`_ |
+| **UC-02 · Registrar hijo de empleado** | _📷 Espacio reservado para captura — `docs/img/uc-02-registrar-hijo.png`_ |
+| **UC-03 · Consultar hijos de empleado** | _📷 Espacio reservado para captura — `docs/img/uc-03-consultar-hijos.png`_ |
+| **UC-04 · Modificar datos de empleado o hijo** | _📷 Espacio reservado para captura — `docs/img/uc-04-editar-empleado-hijo.png`_ |
+| **UC-05 · Dar de baja empleado** | _📷 Espacio reservado para captura — `docs/img/uc-05-baja-empleado.png`_ |
+| **UC-06 · Listar hijos elegibles para regalo** | _📷 Espacio reservado para captura — `docs/img/uc-06-hijos-elegibles.png`_ |
+| **UC-07 · Planificar regalo para hijo** | _📷 Espacio reservado para captura — `docs/img/uc-07-planificar-regalo.png`_ |
+| **UC-08 · Registrar compra de regalo** | _📷 Espacio reservado para captura — `docs/img/uc-08-registrar-compra.png`_ |
+| **UC-09 · Registrar entrega de regalo** | _📷 Espacio reservado para captura — `docs/img/uc-09-registrar-entrega.png`_ |
+| **UC-14 · Exportar planilla a Excel** | _📷 Espacio reservado para captura — `docs/img/uc-14-exportar-excel.png`_ |
+| **UC-19 · Buscar persona por RUT o nombre** | _📷 Espacio reservado para captura — `docs/img/uc-19-buscar-persona.png`_ |
 
 ## Funcionalidades
 

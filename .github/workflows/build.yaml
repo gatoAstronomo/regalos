@@ -72,11 +72,11 @@ jobs:
             libxcb-cursor0 \
             libxkbcommon-x11-0 \
             libdbus-1-3 \
-            libqt6core6t64 \
-            libqt6gui6t64 \
-            libqt6widgets6t64 \
-            libqt6opengl6t64 \
-            libqt6openglwidgets6t64
+            libqt6core6 \
+            libqt6gui6 \
+            libqt6widgets6 \
+            libqt6opengl6 \
+            libqt6openglwidgets6
 
       - name: Instalar dependencias Python
         run: pip install -r requirements.txt
